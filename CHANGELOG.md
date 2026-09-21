@@ -1,55 +1,124 @@
 # Changelog
 
-A projekt összes jelentős változása ebben a fájlban lesz dokumentálva.
+A projekt összes jelentős változása ebben a fájlban van dokumentálva.
 
+---
+
+## [1.3.0] – 2026-09-20
+
+### 🚀 Teljesítmény
+- OPcache bekapcsolva (`opcache.enable_cli`), fájl alapú válasz-cache a forró
+  olvasási utakon (`termek`, `osztályok`, `tanárok`, `orarend_view`).
+- `PHP_CLI_SERVER_WORKERS=4` – 20 párhuzamos kérés 3,62 s helyett 0,56 s.
+- Supabase kérésekre explicit időkorlát, hogy egy beragadt kérés ne
+  fagyassza le az egész szolgáltatást.
+
+### ✨ Hozzáadva
+- **Support rendszer valódi beküldéssel**: a `/support` űrlap eddig
+  `mailto:`-ra navigált (nem küldött semmit beállított levelező nélkül).
+  Most `POST /api/support/uzenet` – adatbázisba ment, majd emailben is
+  továbbít (Resend API); admin felületen `Support` fül a kezeléshez.
+- **Mobil réteg** (`utils/_mobil.php`): érintőfelület-méret, iOS
+  zoom-csapda javítás beviteli mezőkön, safe-area kezelés – mérve
+  (iPhone 12/SE), az asztali nézet bizonyítottan változatlan maradt.
+- `LICENSE.md` – a szerzői jogi állapot rögzítve.
+
+### 🐛 Javítva
+- **Rácscella-elemzés**: a csoportbontásos órarend celláknál (pl. nyelvi
+  csoportok) az importer az utolsó sorszámot teremkódnak olvasta, a többi
+  csoport óráját elnyelte a tantárgynévbe – egy 2279 cellás órarendből
+  1545 óra jött ki 198 hamis ütközéssel. Javítás után 1636 óra, 28 valódi
+  ütközés.
+- A tanár/terem ütközés hibából figyelmeztetéssé vált – az iskola valós
+  órarendjén 591 találatból 527 szándékos (összevont csoport, kísért óra)
+  volt, hibaként kezelve az egész órarend publikálhatatlan volt.
+
+### 🔒 Biztonság
+- `SECURITY.md` kitöltve (korábban a GitHub gyári sablonja volt).
+- CI: explicit PHP telepítés a build lépésben, a hiányzó PHP CI-ban
+  hibát dob ahelyett, hogy csendben kihagyná a 120+ PHP tesztet.
+- `.gitignore` egy hatástalan, félrevezető szabálya eltávolítva
+  (`config/supabase.php` – a fájl szándékosan trackelt, nyers kulcsot
+  sosem tartalmaz, csak `getenv()` hívásokat).
+
+### 📝 Dokumentáció
+- `README.md` teljesen frissítve: valós projektszerkezet, valós API
+  végpontlista, valós adatbázis-séma, működő CI badge.
+- `docs/uj-iskola-telepitese.md` – lépésről lépésre runbook egy második
+  iskola telepítéséhez.
 
 ---
 
 ## [1.2.4] – 2026-06-29
 
-### 📝Frissitve
-- Frissitve lett a dokumentáció mivel már elavult lett egy picit a readme teljesen átlett irva.
-- A legutobbi változtatásokat illetve javitásokat és fejlesztések belelettek irva hogy uptodate legyen a readme.
-- Frissitve lett az `órarend_csoportonként` excel fájl amibe voltak az összes csoportok az összes osztályal együtt.
-- Frissitve lett a `tanárok.js` mivel minél többször lett importálva az osztályok illetve tanárok egyre többször en mutatta az összes `osztály`-t/`tanárt`-/`termet`-ami kapcsolod egy órához.
-- Frissitve lett a `testek` között a importer fájlnak a testelése mielőtt beimportálja az összes `tanár`-t `osztály`-t illetve `termet` igy mostmár bárhogy importálja az ember a `orarend_csoportonként` excelből vagy a `tanárok.js` segitségével fixen beimportál minden létező `termet tanárt illetve osztály-t`.
-- Frissitve lett az `órarend_csoportonként` excel fájl segitségével ha egy `osztály`-nál az egyik csoport-nak nincs több órája az nap akkor `kiirja hogy csak az x.csoportnak van órája` ez azt előzi meg hogy mind a merge közben hogy ne legyen az hogy egyből pl 1.óra egybe van az egész osztály aztán egyből ugrik 3.órára hanem ha ott van egy 2.óra az nap akkor azt fogja mutatni hogy csak az x.csoportnak van órája.
-- Frissitve lett a szünetek mutatása kiirja az összes szünetet mostmár.
-- Frissitve lett hogy ameddig szünet van addig nem mutatja sehol az órarendet de automatikusan mutatni fogja utánna miután vége a szünetnek.
+### 📝 Dokumentáció
+- A README elavult volt, teljesen újraírva – a legutóbbi változtatások és
+  fejlesztések bekerültek, hogy naprakész legyen.
+- Elkészült az első teljes `Ticky` dokumentáció.
 
-
- ### ✨ Hozzáadva
- -Frissitett design ui/ux az egész oldalon.
- -`Osztály nézetnél` uj gombokkal bővült ami a `mai nap` illetve `hét` gombjait takarja. 
-                                                -Fontosságuk abban merül fel hogy amikor debuggolás közben illetve osztály nézése közben hogy megtalálja az ember az orályát eléggé kellemetlen ha egyszerre megakarja nézni egy tanár az egész heti menetrendjét akkor várni kell napokat ezáltal csuszik az adminisztráció ezért egy kicsit könnyebbé teszi a helyzetet a két uj gomb ezáltal bármilyen osztály-t meglehet nézni naponta ha `mai nap` illetve a `hét` gomb-ra kattint a felhasználó. rohamosan kevesebb időbe került ezáltal hogy megnézze a heti menetrendet a tanárok.
--Elkészült az első `Ticky` dokumentáció teljes első verziója.
+### 🎨 Változott
+- Frissített design/UI-UX az egész oldalon.
+- Az `órarend_csoportonként` excel export frissítve: minden csoport minden
+  osztályhoz hozzákerült.
 
 ### 🐛 Javítva
-- `Tanárok órája egybecsuszott`bug: a(z) `Osztálynézet` & `Termek` & `Kijelző` - mindegyiknél egybecsuszott a tanárok oróji ha egymás után van órája ugyanabban a teremben ugyanazzal az osztályal ugyanazon a napon, mostmár jól mutatja az órákat mindenhol.
-- `Napirend nézet`: `Termek-> bármelyik terem-> és ott Napirend nézet`: - ha véletlen két vagy több osztály van azon az órán vagy terembe akkor nem rendes modon irta ki ergo xy osztály - másik xy osztály na mostmár ugy nézki hogy xy osztály/xy osztály.
-- `Qr generátor`bug: az utobbi patchek illetve updatek után a qr-kódók nem töltöttek be átkerületek cloudbase-re tehát mostantol látszódnak az összes termeknek a qr-kódjai.
-- `Osztály nézet`bug: Miután meglett csinálva hogy az egymás utáni órákat külön órának vegye és ne egy óraként ergo nem váltott át ha pl 2 óra volt egymás után a 3.órára stb stb ezután azis felkerült hogy nagy bug volt végig az hogy a csoportbontásnak a logikája elcsuszott valahol mert a csoportbontásnál ha egyszerre két óra volt egymás után szintén egynek vette és itt születtek ilyen szemrelátható dolgok hogy ha volt egy ilyen 3-4.órába csoportbontás dupla óra egymás után akkor hirtelen 6-7 óra elcsuszott lett két 6.óra stb stb sikerült kiküszübölni a problémát illetve javitva lett.
-- `Összes terem` & `Kijelző`: Iskola bejárása szerint lett organizálva tehát ahogy megy az iskola ugy vannak benne a termek.
-- `Új feature`  mostantol az `Osztály nézetbwn` van egy outline ami mutatja a `csoportbontásos órát` & az órának a tetején kiirja hogy hány óra csoportbontás van.
+- **`tanárok.js` hiányos lista**: minden ismételt importnál egyre több
+  osztály/tanár/terem hiányzott a kapcsolódó órákból – javítva, és teszt
+  védi, hogy akár excelből, akár `tanárok.js`-ből importálva minden
+  létező terem, tanár és osztály biztosan bekerüljön.
+- Az `órarend_csoportonként` excel exportnál, ha egy osztály egyik
+  csoportjának nincs órája aznap, most kiírja, hogy „csak az X. csoportnak
+  van órája” – ez előzi meg, hogy a merge átugorjon egy közbenső órát
+  (pl. egyből a 3. órára ugorjon a 2. helyett).
+- A szünetek megjelenítése hiányos volt, mostantól az összes szünet
+  látszik.
+- Amíg aktív a szünet, egyik nézet sem mutatja az órarendet – a szünet
+  végével automatikusan visszaáll.
+- **„Tanárok órája egybecsúszott” hiba**: Osztálynézet, Termek és Kijelző
+  nézetben egybecsúszott két egymást követő óra, ha ugyanaz a tanár,
+  ugyanaz az osztály és ugyanaz a terem volt mindkettőnél. Mindhárom
+  nézetben javítva.
+- **Napirend nézet** (Termek → adott terem → Napirend): ha egy órán
+  véletlenül két osztály volt ugyanabban a teremben, a kiírás hibás volt;
+  most helyesen jelenik meg `xy osztály/xy osztály` formában.
+- **QR generátor**: egy korábbi frissítés után a QR-kódok nem töltődtek be
+  a Cloudbase-re állás után – mostantól minden terem QR-kódja megjelenik.
+- **Osztálynézet – csoportbontás óraszámozási hiba**: amikor bevezettük,
+  hogy egymást követő azonos órákat külön órának vegyen a rendszer (ne
+  vonja össze), a csoportbontás logikája elcsúszott: ha egy csoportbontott
+  óra két egymást követő órán át tartott, a rendszer óraszámozása
+  elcsúszott (pl. a 6. és 7. óra helyett két 6. óraként jelent meg).
+  Javítva.
+- **Termek lista és Kijelző sorrendje**: mostantól az iskola tényleges
+  bejárási útvonala szerint van rendezve, nem tetszőleges sorrendben.
 
-### ⚙️ WIP [2026-09-01 - 2026-11-01]
-- Nos mivel az iskola átesett nem régiben érettségi előtt egy épület bövitésen következő tanévben várhatóak az uj termek is.
-- Szeretnék pár tester-t szerezni aki tud minden ujdonságot tesztelni fejlesztés alatt van egy olyan tesztelési felület amivel tudnak tesztelni könnyen ugy hogy ne törjön el semmi.
-- Rendes support email elérhetőség megcsinálása és admin dashboard-al összekötése.
-- tester oldal bövitése.
-- admin oldal bövitése.
-- analytics.
-- teljes `felhasználói` dokumentáció magyarul/angolul.
-- teljes `fejlesztői` dokumentáció magyarul/angolul.
+### ✨ Hozzáadva
+- **Osztálynézet**: „Mai nap” / „Hét” gomb – korábban egy tanár teljes heti
+  menetrendjének megnézéséhez napokat kellett volna várni; a két gombbal
+  bármelyik osztály órarendje azonnal megnézhető akár napi, akár heti
+  bontásban.
+- **Osztálynézet**: a csoportbontásos óráknál kiemelő keret jelzi a
+  csoportbontást, és az óra tetején látszik, hány csoportra van bontva.
 
+### ⚙️ Akkor folyamatban [2026-09-01 – 2026-11-01]
+Ez egy korabeli állapotjelzés, tájékoztató jelleggel megtartva:
+
+- Az iskola érettségi előtt épületbővítésen esett át, a következő tanévtől
+  új termek várhatók.
+- Terv: néhány tesztelő bevonása, hozzá egy tesztelési felület, hogy
+  fejlesztés közben is biztonságosan próbálható legyen minden újdonság.
+- Terv: rendes support email elérhetőség és összekötése az admin
+  dashboarddal — **azóta megvalósult, lásd [1.3.0]**.
+- Terv: tester oldal és admin oldal bővítése, analitika, teljes
+  felhasználói és fejlesztői dokumentáció magyarul és angolul.
 
 ### 💡 Tervek
-- `Lyukas óra`: Következő tanévre szeretném megcsinálni a lyukasórát is mivel egy nagyon fontos dolog lehetne mind a tanároknak illetve diákoknak is.
+- **Lyukasóra-kezelés**: fontos funkció mind a tanároknak, mind a
+  diákoknak – a következő tanévre tervezve. Az első lépésként az
+  Osztálynézetnél több osztálynál kellett kalibrálni a lyukasóra-logikát
+  az excel-adatok alapján.
 
-
-### 💡 Tervek alapján hozzzáadott featureok
--`Lyukas óra`: `Osztálynézet`-nél több `osztály`-t urja kellet kalibrálni az excel illetve az adott adatok alapján.
-
+---
 
 ## [1.2.0] – 2026-04-19
 
@@ -102,8 +171,8 @@ A projekt összes jelentős változása ebben a fájlban lesz dokumentálva.
 ## Jelmagyarázat
 
 - `✨ Hozzáadva` – új funkciók
-- `⚙️ WIP` – Dolgozás van rajta
-- `💡 Ötletek` – Ötletek
+- `⚙️ WIP` – dolgozás van rajta
+- `💡 Tervek` – még nem elkezdett ötletek, tervek
 - `🎨 Változott` – meglévő funkciók módosítása
 - `🐛 Javítva` – hibajavítások
 - `🗑️ Eltávolítva` – törölt funkciók
