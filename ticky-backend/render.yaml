@@ -10,7 +10,8 @@ services:
       -d opcache.validate_timestamps=0
       -S 0.0.0.0:$PORT index.php
     envVars:
-
+      # A php -S alapból egyetlen folyamat, ami sorosítja a kéréseket.
+      # 512 MB RAM mellett 4 worker a biztonságos érték.
       - key: PHP_CLI_SERVER_WORKERS
         value: "4"
       - key: SUPABASE_URL
@@ -25,3 +26,10 @@ services:
         sync: false
       - key: TIMEZONE
         value: Europe/Budapest
+
+      - key: SUPPORT_MAIL_API_KEY
+        sync: false
+      - key: SUPPORT_MAIL_FROM
+        sync: false
+      - key: SUPPORT_MAIL_TO
+        sync: false
