@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - 'codex/**'
+      - 'claude/**'
   pull_request:
 
 jobs:
@@ -20,8 +21,17 @@ jobs:
           node-version: 22
           cache: npm
 
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          coverage: none
+
       - name: Install dependencies
         run: npm ci
 
       - name: Run tests
+        env:
+          CI_HARD_FAIL_NO_PHP: '1'
         run: npm test
