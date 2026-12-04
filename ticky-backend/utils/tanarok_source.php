@@ -671,10 +671,8 @@ function ticky_source_class_lessons_for_day(string $requested_code, int $day): ?
             }
         }
 
-        // Hiányzó csoport(ok) szövege: "az 1. csoportnak nincs órája"
-        $hianyzo_szoveg = ($hianyzo !== [] && function_exists('ticky_hianyzo_csoport_szoveg_lista'))
-            ? ticky_hianyzo_csoport_szoveg_lista($hianyzo)
-            : '';
+        // Hiányzó csoport(ok) szövege: "1. csoport: lyukas óra"
+        $hianyzo_szoveg = osztaly_csoport_lyukas_szoveg($hianyzo);
 
         $lessons[] = [
             'kezdes'              => $g['kezdes'],
