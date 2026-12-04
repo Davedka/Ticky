@@ -182,7 +182,8 @@ test('részleges csoport: csak a 2. csoportnak van órája', function (): void {
     assert_same(true, $lesson['reszleges_csoport']);
     assert_same([2], $lesson['reszleges_csoportok']);
     assert_same('csak a 2. csoport', $lesson['reszleges_szoveg']);
-    assert_same('az 1. csoportnak nincs órája', $lesson['hianyzo_szoveg']);
+    // Az Excelben ez az 1. csoport lapján világos (üres) cella: lyukas óra.
+    assert_same('1. csoport: lyukas óra', $lesson['hianyzo_szoveg']);
 });
 
 test('egycsoportos osztálynál nincs részleges címke', function (): void {
@@ -247,6 +248,155 @@ test('az órák kezdés szerint rendezettek', function (): void {
     $lessons = ticky_view_class_day_lessons($rows, '9.x', 1, []);
 
     assert_same(['elso', 'masodik', 'negyedik'], array_column($lessons, 'tantargy'));
+});
+
+echo PHP_EOL . 'Fél-bontás, nyelvi bontás, felsorolás' . PHP_EOL;
+
+/**
+ * Egy 9.c-szerű osztály az új (2026. decemberi) órarendből.
+ * Az importer ugyanabba a csoport oszlopba írja:
+ *   - az osztály két felét (1., 2. csoport),
+ *   - a nyelvi bontás sorszámát (any / nny: 1–4),
+ *   - más párhuzamos órák puszta sorszámát (géai: 1–3, Szm: 1–4).
+ */
+function vegyes_bontasu_osztaly(string $class = '9.y'): array
+{
+    return [
+        // Hétfő 7.: csak az 1. csoportnak van órája
+        db_row(1, 7, 'LK', '301', $class, 'MI', 1),
+        // Szerda 6.: géai, három párhuzamos óra – nem nyelv
+        db_row(3, 6, 'DA', 'm22', $class, 'géai', 1),
+        db_row(3, 6, 'SA', '102', $class, 'géai', 2),
+        db_row(3, 6, 'VZS', '24', $class, 'géai', 3),
+        // Csütörtök 8.: Szm, négy párhuzamos óra – nem nyelv
+        db_row(4, 8, 'KÖS', '19', $class, 'Szm', 1),
+        db_row(4, 8, 'LZ', '20', $class, 'Szm', 2),
+        db_row(4, 8, 'KM', '21', $class, 'Szm', 3),
+        db_row(4, 8, 'PZ', '24', $class, 'Szm', 4),
+        // Péntek 1.: fél-bontás, mindkét felének van órája
+        db_row(5, 1, 'KT', '14', $class, 'dk', 1),
+        db_row(5, 1, 'TJB', '102', $class, 'mt', 2),
+        // Péntek 3.: az egész osztály
+        db_row(5, 3, 'SA', '102', $class, 'viai'),
+        // Péntek 6.: angol/német nyelvi bontás, négy csoport
+        db_row(5, 6, 'KN', '106', $class, 'any / nny', 1),
+        db_row(5, 6, 'MÉ', '109', $class, 'any / nny', 2),
+        db_row(5, 6, 'PÁI', '110', $class, 'any / nny', 3),
+        db_row(5, 6, 'FJT', '102', $class, 'any / nny', 4),
+    ];
+}
+
+/** Egy osztály egy sávja (kezdés szerint) a napi nézetből. */
+function lesson_at(array $rows, string $class, int $day, string $start): array
+{
+    $class_groups = ticky_view_class_group_numbers($rows, $class);
+    foreach (ticky_view_class_day_lessons($rows, $class, $day, $class_groups) as $lesson) {
+        if ($lesson['kezdes'] === $start) {
+            return $lesson;
+        }
+    }
+    throw new RuntimeException("nincs óra: {$class} {$day}. nap {$start}");
+}
+
+test('az osztály csoportjai a két fele, a nyelvi és felsorolt sorszám nem az', function (): void {
+    assert_same([1, 2], ticky_view_class_group_numbers(vegyes_bontasu_osztaly(), '9.y'));
+});
+
+test('nyelvóra-e: any, nny és "any / nny" igen, más nem', function (): void {
+    assert_true(ticky_view_is_language_subject('any'), 'any');
+    assert_true(ticky_view_is_language_subject('nny'), 'nny');
+    assert_true(ticky_view_is_language_subject('any / nny'), 'any / nny');
+    assert_true(ticky_view_is_language_subject(' ANY '), 'kis/nagybetű és szóköz');
+    assert_true(!ticky_view_is_language_subject('mny'), 'a magyar nyelv nem bontott nyelvóra');
+    assert_true(!ticky_view_is_language_subject('géai'), 'géai');
+    assert_true(!ticky_view_is_language_subject('any / mt'), 'vegyes sáv nem nyelvóra');
+    assert_true(!ticky_view_is_language_subject(''), 'üres tantárgy');
+});
+
+test('fél-bontás mindkét féllel: nincs szöveg a 3. és 4. csoportról', function (): void {
+    $lesson = lesson_at(vegyes_bontasu_osztaly(), '9.y', 5, '07:30');
+
+    assert_same(false, $lesson['reszleges_csoport']);
+    assert_same('', $lesson['reszleges_szoveg']);
+    assert_same('', $lesson['hianyzo_szoveg'], 'korábban: "a 3. és 4. csoportnak nincs órája"');
+    assert_same([1, 2], array_column($lesson['csoportok'], 'csoport_szam'));
+});
+
+test('csak az egyik fél: a másik fél lyukas órája, 3./4. nélkül', function (): void {
+    $lesson = lesson_at(vegyes_bontasu_osztaly(), '9.y', 1, '12:55');
+
+    assert_same(true, $lesson['reszleges_csoport']);
+    assert_same('csak az 1. csoport', $lesson['reszleges_szoveg']);
+    assert_same('2. csoport: lyukas óra', $lesson['hianyzo_szoveg']);
+});
+
+test('angol/német nyelvi bontás: megmarad az 1–4. csoport címke', function (): void {
+    $lesson = lesson_at(vegyes_bontasu_osztaly(), '9.y', 5, '12:05');
+
+    assert_same(true, $lesson['is_csoport']);
+    assert_same([1, 2, 3, 4], array_column($lesson['csoportok'], 'csoport_szam'));
+    assert_same(false, $lesson['reszleges_csoport'], 'a nyelvi sorszám nem fél-osztály');
+    assert_same('', $lesson['hianyzo_szoveg']);
+});
+
+test('nem nyelvi felsorolás (géai 1–3, Szm 1–4): nincs csoportszám', function (): void {
+    foreach ([[3, '12:05', 3], [4, '13:40', 4]] as [$day, $start, $count]) {
+        $lesson = lesson_at(vegyes_bontasu_osztaly(), '9.y', $day, $start);
+
+        assert_same(true, $lesson['is_csoport'], "{$day}. nap: csoportbontás");
+        assert_same($count, count($lesson['csoportok']), "{$day}. nap: minden párhuzamos óra megmarad");
+        foreach ($lesson['csoportok'] as $group) {
+            assert_true(!isset($group['csoport_szam']), "{$day}. nap: {$group['tanar']} sorszáma nem csoport");
+        }
+        assert_same(false, $lesson['reszleges_csoport']);
+        assert_same('', $lesson['hianyzo_szoveg']);
+    }
+});
+
+test('nyelvi bontás két csoporttal: két fél, nem részleges', function (): void {
+    $rows = [
+        db_row(1, 1, 'NYMK', '19', '10.y', 'any', 1),
+        db_row(1, 1, 'BI', '208', '10.y', 'any', 2),
+        db_row(1, 2, 'GR', '101', '10.y', 'tö.'),
+    ];
+    $lesson = lesson_at($rows, '10.y', 1, '07:30');
+
+    assert_same([1, 2], array_column($lesson['csoportok'], 'csoport_szam'));
+    assert_same(false, $lesson['reszleges_csoport']);
+});
+
+test('importált csoportadatnál a csoport nélküli sor az egész osztályé', function (): void {
+    // A régi Excelből generált térkép szerint 9.c pénteken 09:15-kor SA a
+    // 2. csoportot tanította. Az új órarendben ez egész osztályos óra:
+    // nem lehet belőle "csak a 2. csoport".
+    assert_same([2], ticky_csoport_szam_tanarbol('9.c', 5, '09:15', 'SA'), 'előfeltétel: a régi térkép');
+
+    $lesson = lesson_at(vegyes_bontasu_osztaly('9.c'), '9.c', 5, '09:15');
+
+    assert_same(false, $lesson['reszleges_csoport']);
+    assert_same('', $lesson['reszleges_szoveg']);
+    assert_same('', $lesson['hianyzo_szoveg']);
+    assert_true(!isset($lesson['csoportok'][0]['csoport_szam']), 'nincs csoportszám');
+});
+
+test('csoportadatot hordozó aktív verziónál a régi térkép nem használható', function (): void {
+    // Pl. 14.f: az új órarendben nincs csoportja, a régi térképben van.
+    $row = db_row(1, 1, 'BUP', '202', '9.a', 'mt');
+    assert_same([1], ticky_view_row_groups($row, '9.a', 1, '07:30'), 'előfeltétel: a térkép ismeri');
+
+    assert_same([], ticky_view_row_groups($row, '9.a', 1, '07:30', false));
+    assert_same([], ticky_view_class_group_numbers([$row], '9.a', false));
+
+    $lesson = ticky_view_class_day_lessons([$row], '9.a', 1, [], false)[0];
+    assert_same(false, $lesson['reszleges_csoport']);
+    assert_true(!isset($lesson['csoportok'][0]['csoport_szam']), 'nincs csoportszám');
+});
+
+test('lyukas óra szöveg a hiányzó csoport(ok)ra', function (): void {
+    assert_same('1. csoport: lyukas óra', osztaly_csoport_lyukas_szoveg([1]));
+    assert_same('2. csoport: lyukas óra', osztaly_csoport_lyukas_szoveg([2]));
+    assert_same('1. és 2. csoport: lyukas óra', osztaly_csoport_lyukas_szoveg([2, 1, 2]));
+    assert_same('', osztaly_csoport_lyukas_szoveg([]));
 });
 
 echo PHP_EOL . 'Összevonás' . PHP_EOL;
