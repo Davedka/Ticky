@@ -191,34 +191,142 @@ function ticky_view_row_time(array $row, string $field): string
 
 // ─────────────────────────────────────────────────────────────────
 // Csoportbontás
+//
+// Az importer az orarendek.csoport oszlopba háromféle számot ír:
+//   - az osztály két felét ("1. csoport", "2. csoport"): fél-bontás;
+//   - az angol/német nyelvi bontás csoportjait (1–4, néhol 5);
+//   - más párhuzamos órák (géai, Szm, fakultációk) puszta sorszámát.
+// A 3. és 4. csoport csak angol és német órán létezik. Máshol a sorszámot
+// nem írjuk ki, és az osztály csoportjai – a "csak az 1. csoport" és a
+// "2. csoport: lyukas óra" jelzés alapja – kizárólag a két fél.
 // ─────────────────────────────────────────────────────────────────
 
-/**
- * Az osztály összes valós csoportszáma.
- *
- * Elsődlegesen az importált adatból (orarendek.csoport). Ha ott nincs
- * csoportinformáció – például a tanárok.js forrásból készült verzióban –,
- * a csoport_terkep.php Excel-alapú térképére esünk vissza, hogy a
- * "csak a 2. csoport" jellegű címkék ne tűnjenek el.
- *
- * @return array<int,int>
- */
-function ticky_view_class_group_numbers(array $rows, string $class): array
+/** Angol és német nyelv: csak ezeknél van 3. és 4. (nyelvi) csoport. */
+const TICKY_VIEW_NYELVI_TANTARGYAK = ['any', 'nny'];
+
+/** Egy idősáv csoportszámainak jelentése. */
+const TICKY_VIEW_BONTAS_NINCS      = 'nincs';       // nincs csoportszám
+const TICKY_VIEW_BONTAS_FEL        = 'fel';         // az osztály két fele (1., 2.)
+const TICKY_VIEW_BONTAS_NYELVI     = 'nyelvi';      // angol/német csoportok (1–4)
+const TICKY_VIEW_BONTAS_FELSOROLAS = 'felsorolas';  // párhuzamos órák sorszáma
+
+/** Nyelvóra-e: "any", "nny" vagy ezek "any / nny" alakú párja. */
+function ticky_view_is_language_subject(string $subject): bool
 {
-    $groups = [];
-    foreach ($rows as $row) {
-        if ($row['csoport'] !== null) {
-            $groups[(int) $row['csoport']] = true;
+    $tokens = array_filter(
+        array_map('trim', explode('/', $subject)),
+        static fn(string $token): bool => $token !== ''
+    );
+    if ($tokens === []) {
+        return false;
+    }
+
+    foreach ($tokens as $token) {
+        if (!in_array(strtolower($token), TICKY_VIEW_NYELVI_TANTARGYAK, true)) {
+            return false;
         }
     }
 
-    if ($groups !== []) {
-        $list = array_keys($groups);
+    return true;
+}
+
+/** Hordoz-e legalább egy sor importált csoportszámot. */
+function ticky_view_rows_have_groups(array $rows): bool
+{
+    foreach ($rows as $row) {
+        if (($row['csoport'] ?? null) !== null) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/**
+ * Egy idősáv csoportszámainak jelentése (TICKY_VIEW_BONTAS_*).
+ *
+ * @param array<int,int>    $numbers  a sávban előforduló csoportszámok
+ * @param array<int,string> $subjects a csoportszámos sorok tantárgyai
+ */
+function ticky_view_slot_group_kind(array $numbers, array $subjects): string
+{
+    if ($numbers === []) {
+        return TICKY_VIEW_BONTAS_NINCS;
+    }
+    if (max($numbers) <= 2) {
+        return TICKY_VIEW_BONTAS_FEL;
+    }
+    if ($subjects === []) {
+        return TICKY_VIEW_BONTAS_FELSOROLAS;
+    }
+
+    foreach ($subjects as $subject) {
+        if (!ticky_view_is_language_subject($subject)) {
+            return TICKY_VIEW_BONTAS_FELSOROLAS;
+        }
+    }
+
+    return TICKY_VIEW_BONTAS_NYELVI;
+}
+
+/**
+ * A csoportszámos sorok idősávonként: csoportszámok és tantárgyak.
+ *
+ * @return array<string,array{szamok:array<int,int>,tantargyak:array<int,string>}>
+ */
+function ticky_view_numbered_slots(array $rows): array
+{
+    $slots = [];
+    foreach ($rows as $row) {
+        if (($row['csoport'] ?? null) === null) {
+            continue;
+        }
+
+        $key = (int) ($row['het_napja'] ?? 0) . '|'
+            . ticky_view_row_time($row, 'kezdes') . '|'
+            . ticky_view_row_time($row, 'vegzes');
+
+        $slots[$key]['szamok'][(int) $row['csoport']] = (int) $row['csoport'];
+        $slots[$key]['tantargyak'][] = (string) ($row['tantargy'] ?? '');
+    }
+
+    foreach ($slots as &$slot) {
+        $slot['szamok'] = array_values($slot['szamok']);
+        $slot['tantargyak'] = array_values(array_unique($slot['tantargyak']));
+    }
+    unset($slot);
+
+    return $slots;
+}
+
+/**
+ * Az osztály csoportjai: a fél-bontás csoportszámai (jellemzően [1, 2]).
+ *
+ * Elsődlegesen az importált adatból (orarendek.csoport); a nyelvi és a
+ * felsorolásos sorszám nem osztálycsoport. Ha az osztálynak nincs
+ * csoportadata, és a régi térkép használható (csoportadat nélküli, a
+ * tanárok.js-ből készült verzió), a csoport_terkep.php-ra esünk vissza.
+ *
+ * @return array<int,int>
+ */
+function ticky_view_class_group_numbers(array $rows, string $class, bool $use_static_map = true): array
+{
+    if (ticky_view_rows_have_groups($rows)) {
+        $halves = [];
+        foreach (ticky_view_numbered_slots($rows) as $slot) {
+            if (ticky_view_slot_group_kind($slot['szamok'], $slot['tantargyak']) === TICKY_VIEW_BONTAS_FEL) {
+                foreach ($slot['szamok'] as $number) {
+                    $halves[$number] = true;
+                }
+            }
+        }
+
+        $list = array_keys($halves);
         sort($list);
         return count($list) < 2 ? [] : $list;
     }
 
-    if (function_exists('ticky_csoport_osztaly_csoportszamok')) {
+    if ($use_static_map && function_exists('ticky_csoport_osztaly_csoportszamok')) {
         $list = ticky_csoport_osztaly_csoportszamok($class);
         return count($list) < 2 ? [] : $list;
     }
@@ -228,21 +336,65 @@ function ticky_view_class_group_numbers(array $rows, string $class): array
 
 /**
  * Egy sorhoz tartozó csoportszám(ok).
- * Az importált érték az elsődleges; hiányában az Excel-térkép segít.
+ * Az importált érték az elsődleges; hiányában – ha szabad – a régi térkép.
  *
- * @return array<int,int> üres tömb = nem tudjuk
+ * @return array<int,int> üres tömb = nincs csoportszám
  */
-function ticky_view_row_groups(array $row, string $class, int $day, string $start): array
-{
-    if ($row['csoport'] !== null) {
+function ticky_view_row_groups(
+    array $row,
+    string $class,
+    int $day,
+    string $start,
+    bool $use_static_map = true
+): array {
+    if (($row['csoport'] ?? null) !== null) {
         return [(int) $row['csoport']];
     }
 
-    if (function_exists('ticky_csoport_szam_tanarbol')) {
+    if ($use_static_map && function_exists('ticky_csoport_szam_tanarbol')) {
         return ticky_csoport_szam_tanarbol($class, $day, $start, ticky_view_row_teacher($row));
     }
 
     return [];
+}
+
+/**
+ * Hordoz-e az aktív verzió importált csoportadatot.
+ *
+ * A csoport_terkep.php a RÉGI Excelből generált térkép. Egy új, Excelből
+ * importált órarendnél elavult: egy egész osztályos órát például
+ * "csak a 2. csoport"-nak mutatna. Ezért csak csoportadat nélküli verzióhoz
+ * használható. Lekérdezési hibánál "van"-t felelünk: inkább ne legyen
+ * címke, mint hogy rossz legyen.
+ */
+function ticky_view_active_version_has_groups(): bool
+{
+    $result = ticky_cache_lekerdez(
+        'orarend:van_csoportadat',
+        TICKY_CACHE_ORAREND_MP,
+        static function (): array {
+            $response = sb_request('GET', 'orarendek', null, [
+                'aktiv'   => 'eq.true',
+                'csoport' => 'not.is.null',
+                'select'  => 'csoport',
+                'limit'   => '1',
+            ], 'anon');
+
+            if (!$response['success'] || !is_array($response['data'])) {
+                return []; // hiba: nem cache-eljük
+            }
+
+            return ['van_csoportadat' => $response['data'] !== []];
+        }
+    );
+
+    return ($result['van_csoportadat'] ?? true) === true;
+}
+
+/** A régi csoporttérkép csak csoportadat nélküli aktív verzióhoz használható. */
+function ticky_view_static_map_usable(array $class_rows): bool
+{
+    return !ticky_view_rows_have_groups($class_rows) && !ticky_view_active_version_has_groups();
 }
 
 // ─────────────────────────────────────────────────────────────────
@@ -252,10 +404,20 @@ function ticky_view_row_groups(array $row, string $class, int $day, string $star
 /**
  * Egy nap órái egy osztálynak, a tanarok_source.php-val azonos szerkezetben.
  *
- * @param array<int,int> $class_groups az osztály összes csoportszáma
+ * @param array<int,int> $class_groups   az osztály csoportjai (a két fél)
+ * @param bool           $use_static_map szabad-e a régi csoporttérkép
  */
-function ticky_view_class_day_lessons(array $rows, string $class, int $day, array $class_groups): array
-{
+function ticky_view_class_day_lessons(
+    array $rows,
+    string $class,
+    int $day,
+    array $class_groups,
+    bool $use_static_map = true
+): array {
+    // Ha az osztálynak van importált csoportadata, a csoport nélküli sor az
+    // egész osztályé – a régi térkép ilyenkor már nem érvényes.
+    $use_static_map = $use_static_map && !ticky_view_rows_have_groups($rows);
+
     $slots = [];
 
     foreach ($rows as $row) {
@@ -269,12 +431,13 @@ function ticky_view_class_day_lessons(array $rows, string $class, int $day, arra
 
         if (!isset($slots[$key])) {
             $slots[$key] = [
-                'kezdes'      => $start,
-                'vegzes'      => $end,
-                'ora_sorszam' => $row['ora_sorszam'] ?? null,
-                'csoportok'   => [],
-                'jelenlevo'   => [],
-                'ismeretlen'  => false,
+                'kezdes'               => $start,
+                'vegzes'               => $end,
+                'ora_sorszam'          => $row['ora_sorszam'] ?? null,
+                'csoportok'            => [],
+                'jelenlevo'            => [],
+                'szamozott_tantargyak' => [],
+                'ismeretlen'           => false,
             ];
         }
 
@@ -290,7 +453,7 @@ function ticky_view_class_day_lessons(array $rows, string $class, int $day, arra
             continue;
         }
 
-        $numbers = ticky_view_row_groups($row, $class, $day, $start);
+        $numbers = ticky_view_row_groups($row, $class, $day, $start, $use_static_map);
         if ($numbers === []) {
             $slots[$key]['ismeretlen'] = true;
         } else {
@@ -298,6 +461,7 @@ function ticky_view_class_day_lessons(array $rows, string $class, int $day, arra
             foreach ($numbers as $number) {
                 $slots[$key]['jelenlevo'][(int) $number] = true;
             }
+            $slots[$key]['szamozott_tantargyak'][] = $group['tantargy'];
         }
 
         $slots[$key]['csoportok'][] = $group;
@@ -329,7 +493,7 @@ function ticky_view_group_exists(array $groups, array $candidate): bool
     return false;
 }
 
-/** Egy idősáv lezárása: aggregált mezők és a részleges-csoport címkék. */
+/** Egy idősáv lezárása: aggregált mezők, csoportcímkék, részleges/lyukas jelzés. */
 function ticky_view_finalize_class_slot(array $slot, array $class_groups): array
 {
     $groups = $slot['csoportok'];
@@ -337,13 +501,16 @@ function ticky_view_finalize_class_slot(array $slot, array $class_groups): array
     $present = array_keys($slot['jelenlevo']);
     sort($present);
 
-    // Részleges csoport CSAK akkor, ha minden alóra csoportja ismert, az
-    // osztálynak több csoportja van, és nincs mind jelen.
+    $kind = ticky_view_slot_group_kind($present, $slot['szamozott_tantargyak'] ?? []);
+
+    // Részleges csoport CSAK fél-bontásnál, ha minden alóra csoportja ismert,
+    // az osztálynak két fele van, és nincs mind jelen. A hiányzó félnek ez
+    // lyukas óra (az Excel csoportlapján világos cella).
     $partial = [];
     $missing = [];
     if (
-        !$slot['ismeretlen']
-        && $present !== []
+        $kind === TICKY_VIEW_BONTAS_FEL
+        && !$slot['ismeretlen']
         && count($class_groups) > 1
         && count($present) < count($class_groups)
     ) {
@@ -351,8 +518,8 @@ function ticky_view_finalize_class_slot(array $slot, array $class_groups): array
         $missing = array_values(array_diff($class_groups, $present));
     }
 
-    // Ha pontosan egy csoport van jelen, a szám nélküli alórákat is hozzá kötjük.
-    if (count($present) === 1) {
+    // Ha pontosan egy fél van jelen, a szám nélküli alórákat is hozzá kötjük.
+    if ($kind === TICKY_VIEW_BONTAS_FEL && count($present) === 1) {
         foreach ($groups as &$group) {
             if (!isset($group['csoport_szam'])) {
                 $group['csoport_szam'] = (int) $present[0];
@@ -361,11 +528,21 @@ function ticky_view_finalize_class_slot(array $slot, array $class_groups): array
         unset($group);
     }
 
+    // Sorszám szerinti sorrend; a felsorolásnál is ez az Excel sorrendje.
     usort($groups, static function (array $left, array $right): int {
         $a = is_array($left['csoport_szam'] ?? null) ? min($left['csoport_szam']) : ($left['csoport_szam'] ?? 999);
         $b = is_array($right['csoport_szam'] ?? null) ? min($right['csoport_szam']) : ($right['csoport_szam'] ?? 999);
         return $a <=> $b;
     });
+
+    // Nem nyelvi párhuzamos órák (géai, Szm, fakultáció): a sorszám csak
+    // felsorolás, nem csoport – nem írjuk ki "3. csoport"-ként.
+    if ($kind === TICKY_VIEW_BONTAS_FELSOROLAS) {
+        foreach ($groups as &$group) {
+            unset($group['csoport_szam']);
+        }
+        unset($group);
+    }
 
     $rooms = $teachers = $subjects = [];
     foreach ($groups as $group) {
@@ -394,8 +571,7 @@ function ticky_view_finalize_class_slot(array $slot, array $class_groups): array
         'reszleges_csoportok' => $partial,
         'reszleges_szoveg'    => ($partial !== [] && function_exists('ticky_reszleges_szoveg'))
             ? ticky_reszleges_szoveg($partial) : '',
-        'hianyzo_szoveg'      => ($missing !== [] && function_exists('ticky_hianyzo_csoport_szoveg_lista'))
-            ? ticky_hianyzo_csoport_szoveg_lista($missing) : '',
+        'hianyzo_szoveg'      => osztaly_csoport_lyukas_szoveg($missing),
     ];
 }
 
@@ -412,6 +588,7 @@ function ticky_view_class_day(string $requested_class, int $day): ?array
     }
 
     $class = $data['osztaly'];
+    $use_static_map = ticky_view_static_map_usable($data['sorok']);
 
     return [
         'osztaly' => $class,
@@ -419,7 +596,8 @@ function ticky_view_class_day(string $requested_class, int $day): ?array
             $data['sorok'],
             $class,
             $day,
-            ticky_view_class_group_numbers($data['sorok'], $class)
+            ticky_view_class_group_numbers($data['sorok'], $class, $use_static_map),
+            $use_static_map
         ),
     ];
 }
@@ -438,11 +616,12 @@ function ticky_view_class_week(string $requested_class): ?array
     }
 
     $class = $data['osztaly'];
-    $class_groups = ticky_view_class_group_numbers($data['sorok'], $class);
+    $use_static_map = ticky_view_static_map_usable($data['sorok']);
+    $class_groups = ticky_view_class_group_numbers($data['sorok'], $class, $use_static_map);
 
     $week = [];
     for ($day = 1; $day <= 5; $day++) {
-        $lessons = ticky_view_class_day_lessons($data['sorok'], $class, $day, $class_groups);
+        $lessons = ticky_view_class_day_lessons($data['sorok'], $class, $day, $class_groups, $use_static_map);
         if (function_exists('merge_consecutive_orak')) {
             $lessons = merge_consecutive_orak($lessons);
         }
