@@ -104,3 +104,25 @@ function osztaly_resolve_code_from_values(string $requested_code, array $values)
 
     return null;
 }
+
+/**
+ * Címke a csoport(ok)ra, amelyeknek az adott órában nincs órája. Az Excel
+ * csoportlapján ez világos (üres) cella, vagyis lyukas óra.
+ * Pl. [2] → "2. csoport: lyukas óra", [1, 2] → "1. és 2. csoport: lyukas óra".
+ *
+ * @param array<int,int|string> $missing_groups
+ */
+function osztaly_csoport_lyukas_szoveg(array $missing_groups): string
+{
+    $numbers = array_filter(
+        array_unique(array_map('intval', $missing_groups)),
+        static fn(int $number): bool => $number > 0
+    );
+    sort($numbers);
+    if ($numbers === []) {
+        return '';
+    }
+
+    $labels = array_map(static fn(int $number): string => $number . '.', $numbers);
+    return implode(' és ', $labels) . ' csoport: lyukas óra';
+}
