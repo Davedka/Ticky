@@ -28,6 +28,9 @@ const TICKY_IMPORT_MAX_TEACHER_LENGTH = 32;
 const TICKY_IMPORT_MAX_ROOM_LENGTH    = 16;
 const TICKY_IMPORT_MAX_CLASS_LENGTH   = 64;
 
+/** Számjegy nélküli teremnevek, pontos írásmóddal (a "KT" tanárkód, a "Kt" terem). */
+const TICKY_IMPORT_NAMED_ROOMS = ['Kt', 'ERŐ'];
+
 // ─────────────────────────────────────────────────────────────────
 // Alap normalizálók
 // ─────────────────────────────────────────────────────────────────
@@ -223,7 +226,8 @@ function ticky_timetable_is_room_token(string $token): bool
         return false;
     }
 
-    if ($token === 'Kt') {
+    // Betűs teremnevek pontos írásmóddal: "Kt" (könyvtár), "ERŐ" (erőnléti terem).
+    if (in_array($token, TICKY_IMPORT_NAMED_ROOMS, true)) {
         return true;
     }
 
