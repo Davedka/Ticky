@@ -44,7 +44,8 @@ export const TEACHER_NAMES = {
   'BKA':  'Bakos-Koncz Annamária',
   'BO':   'Dr. Bakos Olivér',
   'BSN':  'Balogh Sándorné',
-  'BUP':  'Barkováné Uzonyi Pálma Erzsébet',
+  'BUP':  'Barkovánné Uzonyi Pálma Erzsébet',
+  'BZ':   'Bócsi Zoltán',
   'BZS':  'Bene Zsolt',
   'CSMM': 'Csontosné Mezőfényi Mónika',
   'CSV':  'Csirpák Viktória',
@@ -65,6 +66,7 @@ export const TEACHER_NAMES = {
   'JMK':  'Jakabné Márton Klára',
   'KIK':  'Kiss Katalin',
   'KM':   'Kosztyu Miklós',
+  'KN':   'Kiss Nóra',
   'KÖS':  'Kötél Sándor Zsolt',
   'KT':   'Kiss Tibor',
   'KTT':  'Kissné Tóth Tímea',
@@ -84,6 +86,7 @@ export const TEACHER_NAMES = {
   'PE':   'Pecséri Enikő',
   'PMG':  'Pálfi Máté Gergely',
   'PMGY': 'Papné Márton Gyöngyi',
+  'PUÁ':  'Puskás Ádám',
   'PZ':   'Pénzes Zoltán',
   'SA':   'Sultész Attila',
   'SE':   'Sukta Erzsébet',
@@ -91,7 +94,7 @@ export const TEACHER_NAMES = {
   'SZAI': 'Szűcsné Kerti Éva',
   'SZBI': 'Szemánné Bulyáki Ildikó',
   'SZG':  'Szabó Gábor',
-  'SZI':  'Szabó István',
+  'SZI':  'Szemán István',  // 2026/27-től az aSc órarendben (korábban: Szabó István)
   'SZiÁ': 'Szilvai Ágnes',
   'SZIN': 'Szabó Istvánné Suta Emese Anna',
   'SZKÉ': 'Szemán István',
@@ -102,7 +105,9 @@ export const TEACHER_NAMES = {
   'TPI':  'Tömöriné Pregon Ildikó',
   'UME':  'Uzonyi-Márk Edit',
   'UT':   'Ur Tibor',
+  'VG':   'Varga Georgina Mónika',
   'VKJ':  'Vékonyné Kovács Judit',
+  'VZS':  'Varga Zsolt',
 };
 
 
