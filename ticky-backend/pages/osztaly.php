@@ -79,12 +79,12 @@ $selected_kod = $route_match ? urldecode($route_match['kod']) : null;
   .het-nap-szam{font-size:10px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:rgba(255,255,255,.3);white-space:nowrap;}
   .het-orak{display:flex;flex-direction:column;padding:6px 8px 10px;gap:1px;}
   .het-empty{padding:18px 12px;font-size:12px;color:rgba(255,255,255,.3);text-align:center;}
-  /* Hiányzó csoport label (a sárga "csak X csoport" mellett) */
-  .hianyzo-badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:6px;font-size:10px;font-weight:600;letter-spacing:.04em;white-space:nowrap;background:rgba(255,255,255,.05);border:1px dashed rgba(255,255,255,.18);color:rgba(255,255,255,.55);}
-  /* Lyukasóra sor (kihagyott óraszám) */
-  .ora-row.lyukas{background:rgba(255,255,255,.015);border:1px dashed rgba(255,255,255,.08);opacity:.85;}
-  .ora-row.lyukas:hover{background:rgba(255,255,255,.03);}
-  .lyukas-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:6px;font-size:11px;font-weight:600;letter-spacing:.03em;white-space:nowrap;background:rgba(255,255,255,.04);border:1px dashed rgba(255,255,255,.16);color:rgba(255,255,255,.45);}
+  /* A csoport lyukas órája (a sárga "csak X csoport" mellett) – fehérrel */
+  .hianyzo-badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:6px;font-size:10px;font-weight:700;letter-spacing:.04em;white-space:nowrap;background:rgba(255,255,255,.10);border:1px dashed rgba(255,255,255,.6);color:#fff;}
+  /* Lyukas óra sor – az Excel világos cellája, fehér felirattal */
+  .ora-row.lyukas{background:rgba(255,255,255,.04);border:1px dashed rgba(255,255,255,.28);}
+  .ora-row.lyukas:hover{background:rgba(255,255,255,.07);}
+  .lyukas-badge{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:6px;font-size:12px;font-weight:700;letter-spacing:.03em;white-space:nowrap;background:rgba(255,255,255,.10);border:1px dashed rgba(255,255,255,.6);color:#fff;}
   /* Floating sidebar */
   .ticky-sidebar{position:fixed;left:0;top:50%;transform:translateY(-50%);z-index:150;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 6px;background:rgba(6,15,30,.78);backdrop-filter:blur(20px);border:1px solid rgba(255,255,255,.08);border-left:none;border-radius:0 12px 12px 0;}
   .tsb-item{position:relative;width:36px;height:36px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:17px;text-decoration:none;color:rgba(255,255,255,.6);transition:all .18s;}
@@ -201,12 +201,20 @@ function escHtml(s){return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt
 let curKod = null
 let curView = 'nap'  // 'nap' | 'het'
 const NAP_NEVEK = ['', 'Hétfő', 'Kedd', 'Szerda', 'Csütörtök', 'Péntek']
-// Csoportcímke: ha tudjuk a tényleges csoport-számot, azt használjuk, különben az indexet.
-function csLabel(c, idx) {
+// Csoportcímke: csak a szerver által megadott csoportszám. Ha nincs (pl. géai,
+// Szm párhuzamos órái), nem találunk ki sorszámot – a 3. és 4. csoport csak
+// angol/német órán létezik, és azt a szerver jelöli.
+function csLabel(c) {
   const v = c && c.csoport_szam
   if (Array.isArray(v) && v.length) return v.map(n => `${n}.`).join(' és ') + ' csoport'
   if (typeof v === 'number') return `${v}. csoport`
-  return `${idx+1}. csoport`
+  return ''
+}
+function csBadgeHtml(c, extraClass) {
+  const label = csLabel(c)
+  if (!label) return ''
+  const cls = extraClass ? `csoport-badge ${extraClass}` : 'csoport-badge'
+  return `<span class="${cls}">${escHtml(label)}</span>`
 }
 function hianyzoBadgeHtml(o){
   if (!o || !o.hianyzo_szoveg) return ''
@@ -341,9 +349,11 @@ function sorszamLabel(o, fallback){
   return `${tol}`
 }
 
-// ─── Lyukasóra-jelölés ────────────────────────────────────────────────
-// Ha két egymást követő óra között kimarad egy óraszám (pl. 5. után 7.),
-// a köztes órá(k)ra "lyukasóra" sort szúrunk be.
+// ─── Lyukas órák ──────────────────────────────────────────────────────
+// Az Excel csoportlapjain a világos (üres) cella a lyukas óra. Az oldalon:
+// a nap 1. órájától az osztály utolsó órájáig minden óraszám, amelyen nincs
+// órája – a nap eleji (pl. 2. órától kezd) és a két óra közötti is. Az
+// utolsó óra után vége a napnak, az már nem lyukas óra.
 const PERIOD_STARTS = ['07:30','08:20','09:15','10:15','11:10','12:05','12:55','13:40']
 const PERIOD_ENDS   = ['08:10','09:05','10:00','11:00','11:55','12:50','13:35','14:20']
 function startPeriod(o){
@@ -358,30 +368,54 @@ function endPeriod(o){
   const sp = startPeriod(o)
   return sp !== null ? sp + Math.max(0, oraSzam(o) - 1) : null
 }
+// A nap lyukas óráinak sorszámai, növekvő sorrendben.
+function lyukasPeriods(orak){
+  const covered = new Set()
+  let last = null
+  orak.forEach(o => {
+    const sp = startPeriod(o)
+    if (sp === null) return
+    const ep = endPeriod(o)
+    const end = (ep !== null && ep >= sp) ? ep : sp
+    for (let p = sp; p <= end; p++) covered.add(p)
+    last = last === null ? end : Math.max(last, end)
+  })
+  const result = []
+  for (let p = 1; last !== null && p < last; p++) {
+    if (!covered.has(p)) result.push(p)
+  }
+  return result
+}
+// Most melyik lyukas óra van (sorszám), vagy null. now: percben, éjfél óta.
+function aktLyukas(orak, now){
+  const p = lyukasPeriods(orak).find(p =>
+    PERIOD_STARTS[p-1] && PERIOD_ENDS[p-1]
+    && now >= toMin(PERIOD_STARTS[p-1]) && now <= toMin(PERIOD_ENDS[p-1]))
+  return p === undefined ? null : p
+}
 function lyukasRowHtml(p){
   const k = PERIOD_STARTS[p-1] || '', v = PERIOD_ENDS[p-1] || ''
+  const ido = k && v ? `${k} – ${v}` : ''
   return `
-    <div class="ora-row lyukas flex items-center gap-3 px-2 py-2 -mx-1">
-      <span style="font-family:'Playfair Display',serif;font-weight:700;font-size:16px;color:rgba(255,255,255,.22);min-width:22px;text-align:right;flex-shrink:0;white-space:nowrap;">${p}</span>
+    <div class="ora-row lyukas flex items-center gap-3 px-2 py-2.5 -mx-1">
+      <span style="font-family:'Playfair Display',serif;font-weight:700;font-size:16px;color:#fff;min-width:22px;text-align:right;flex-shrink:0;white-space:nowrap;">${p}</span>
       <div class="flex-1 min-w-0 flex items-center gap-2 flex-wrap">
-        <span class="lyukas-badge">☕ lyukasóra</span>
-        <span class="text-xs" style="color:rgba(255,255,255,.25);">${k} – ${v}</span>
+        <span class="lyukas-badge">Lyukas óra</span>
+        <span class="text-xs" style="color:rgba(255,255,255,.7);">${ido}</span>
       </div>
     </div>`
 }
-// Órák HTML-je, közéjük a kihagyott (lyukas) órák beszúrva.
+// Órák HTML-je, a lyukas órák a helyükre beszúrva.
 function withLyukasorak(orak, makeRow){
+  const lyukas = lyukasPeriods(orak)
+  let next = 0
   let html = ''
-  let prevEnd = null
   orak.forEach((o, i) => {
     const sp = startPeriod(o)
-    if (prevEnd !== null && sp !== null && sp > prevEnd + 1) {
-      for (let p = prevEnd + 1; p < sp; p++) html += lyukasRowHtml(p)
-    }
+    while (sp !== null && next < lyukas.length && lyukas[next] < sp) html += lyukasRowHtml(lyukas[next++])
     html += makeRow(o, i)
-    const ep = endPeriod(o)
-    prevEnd = (ep !== null ? ep : (sp !== null ? sp : prevEnd))
   })
+  while (next < lyukas.length) html += lyukasRowHtml(lyukas[next++])
   return html
 }
 
@@ -423,7 +457,7 @@ async function loadData() {
     const kov  = orak.find(o => !isMult(o.vegzes) && !isAktiv(o.kezdes, o.vegzes))
 
     setAllapot(akt ? 'tanul' : orak.length > 0 ? 'szabad' : 'idle')
-    renderAkt(akt, kov)
+    renderAkt(akt, kov, akt ? null : aktLyukas(orak, nowMin()))
     renderLista(orak)
   } catch(e) {
     document.getElementById('aktblock').innerHTML = `
@@ -437,7 +471,8 @@ async function loadData() {
 }
 
 // ─── Aktuális blokk renderelése ───────────────────────────────────────
-function renderAkt(a, k) {
+// lyukas: ha épp lyukas óra van, annak sorszáma (különben null)
+function renderAkt(a, k, lyukas) {
   const el = document.getElementById('aktblock')
 
   if (a) {
@@ -451,7 +486,7 @@ function renderAkt(a, k) {
         <div class="flex items-center justify-between gap-2 py-1.5 px-3 rounded-lg" style="background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.13);">
           <div style="display:flex;flex-direction:column;gap:2px;min-width:0;">
             <div style="display:flex;align-items:center;gap:8px;min-width:0;">
-              <span class="csoport-badge">${escHtml(csLabel(c,i))}</span>
+              ${csBadgeHtml(c)}
               <span class="text-sm font-medium" style="color:rgba(255,255,255,.8);">${escHtml(c.tanar_nev||c.tanar)}</span>
             </div>
             <span class="text-xs" style="color:rgba(255,255,255,.4);">${escHtml(c.tantargy || a.tantargy)}</span>
@@ -521,11 +556,14 @@ function renderAkt(a, k) {
         </div>`
     }
   } else if (k) {
+    const cim = lyukas
+      ? `<p class="font-semibold" style="color:#fff;">Lyukas óra <span class="text-sm" style="color:rgba(255,255,255,.7);font-weight:500;">· ${lyukas}. óra, ${PERIOD_STARTS[lyukas-1]}–${PERIOD_ENDS[lyukas-1]}</span></p>`
+      : `<p class="font-semibold" style="color:rgba(255,255,255,.8);">Jelenleg szabad</p>`
     el.innerHTML = `
       <div class="flex items-center gap-4 py-1 aktiv-card">
         <span style="font-size:28px;">☕</span>
         <div>
-          <p class="font-semibold" style="color:rgba(255,255,255,.8);">Jelenleg szabad</p>
+          ${cim}
           <p class="text-sm mt-0.5" style="color:rgba(255,255,255,.4);">
             Következő: <strong style="color:rgba(255,255,255,.7);">${escHtml(k.terem)}. terem</strong>
             · ${escHtml(k.tantargy)} · ${k.kezdes}–${k.vegzes}
@@ -565,7 +603,7 @@ function renderLista(orak) {
       // Csoportbontásos sor – minden csoport külön blokkban, csoport név + tárgy + terem · tanár
       const csRows = o.csoportok.map((c,ci) => `
         <div class="cs-row">
-          <span class="csoport-badge cs-mini">${escHtml(csLabel(c,ci))}</span>
+          ${csBadgeHtml(c, 'cs-mini')}
           <div style="min-width:0;">
             <span class="text-xs font-medium" style="color:${mu?'rgba(255,255,255,.3)':'rgba(255,255,255,.8)'};">${escHtml(c.tantargy || o.tantargy)}</span>
             <span class="text-xs" style="display:block;color:rgba(255,255,255,.4);">${escHtml(c.terem)}. terem · ${escHtml(c.tanar_nev||c.tanar)}</span>
@@ -687,7 +725,7 @@ function hetOraRow(o, i, isToday) {
   if (o.is_csoport) {
     const csRows = o.csoportok.map((c,ci) => `
       <div class="cs-row">
-        <span class="csoport-badge cs-mini">${escHtml(csLabel(c,ci))}</span>
+        ${csBadgeHtml(c, 'cs-mini')}
         <div style="min-width:0;">
           <span class="text-xs font-medium" style="color:${mu?'rgba(255,255,255,.3)':'rgba(255,255,255,.8)'};">${escHtml(c.tantargy || o.tantargy)}</span>
           <span class="text-xs" style="display:block;color:rgba(255,255,255,.4);">${escHtml(c.terem)}. terem · ${escHtml(c.tanar_nev||c.tanar)}</span>
@@ -709,6 +747,7 @@ function hetOraRow(o, i, isToday) {
         <span class="text-sm font-medium" style="color:${mu?'rgba(255,255,255,.3)':'rgba(255,255,255,.8)'};">${escHtml(o.terem)}. terem</span>
         <span class="text-xs" style="color:rgba(255,255,255,.35);">${escHtml(o.tantargy)} · ${escHtml(o.tanar_nev||o.tanar)}</span>
         ${reszlegesBadgeHtml(o)}
+        ${hianyzoBadgeHtml(o)}
         ${dur}
       </div>
       <p class="text-xs" style="color:rgba(255,255,255,.28);">${o.kezdes} – ${o.vegzes}</p>`
