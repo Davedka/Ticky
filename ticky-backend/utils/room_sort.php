@@ -2,7 +2,8 @@
 // utils/room_sort.php
 // Fizikai bejárási sorrend a termekhez.
 // Új rend: földszint -> tanári -> műhely folyosó (m17-m22) -> műhely (19-25)
-//          -> 1.em -> 2.em -> 3.em -> kollégium -> tornatermek (UTOLSÓ)
+//          -> új termek (120-133) -> 1.em -> 2.em -> 3.em -> kollégium
+//          -> tornatermek + erőnléti terem (UTOLSÓ)
 
 function ticky_room_sort_order_list(): array {
     return [
@@ -19,6 +20,11 @@ function ticky_room_sort_order_list(): array {
         // ── Műhely (számozott termek) ──
         '19', '20', '21', '24', '25',
 
+        // ── Új termek (a 2026/27-es órarendtől) – a 25 után, a 101 előtt ──
+        // A 121 és a 127 egyelőre óra nélküli, de a helyük már meg van adva.
+        '120', '121', '122', '123', '124', '125', '126', '127',
+        '128', '129', '130', '131', '132', '133',
+
         // ── 1. emelet ──
         '101', '102', '104', '105', '106', '109', '110', '111',
 
@@ -34,8 +40,8 @@ function ticky_room_sort_order_list(): array {
         'K202', 'K203',
         'K307', 'K314',
 
-        // ── Tornatermek (UTOLSÓ) ──
-        'T1', 'T2', 'T3',
+        // ── Tornatermek + erőnléti terem (UTOLSÓ) ──
+        'T1', 'T2', 'T3', 'ERŐ',
     ];
 }
 
@@ -78,6 +84,7 @@ function ticky_group_rooms_by_section(array $rooms): array {
         'tanari'         => ['name' => 'Tanári folyosó',   'rooms' => []],
         'muhely_folyoso' => ['name' => 'Műhely folyosó',   'rooms' => []],
         'muhely'         => ['name' => 'Műhely',           'rooms' => []],
+        'uj_termek'      => ['name' => 'Új termek',        'rooms' => []],
         'emelet_1'       => ['name' => '1. emelet',        'rooms' => []],
         'emelet_2'       => ['name' => '2. emelet',        'rooms' => []],
         'emelet_3'       => ['name' => '3. emelet',        'rooms' => []],
@@ -98,6 +105,8 @@ function ticky_group_rooms_by_section(array $rooms): array {
             $sections['muhely_folyoso']['rooms'][] = $room;
         } elseif (in_array($key_lower, ['19', '20', '21', '24', '25'], true)) {
             $sections['muhely']['rooms'][] = $room;
+        } elseif (preg_match('/^1\d{2}$/', $key_lower) && (int) $key_lower >= 120 && (int) $key_lower <= 133) {
+            $sections['uj_termek']['rooms'][] = $room;
         } elseif (preg_match('/^1\d{2}$/', $key_lower)) {
             $sections['emelet_1']['rooms'][] = $room;
         } elseif (preg_match('/^2\d{2}$/', $key_lower)) {
@@ -106,7 +115,7 @@ function ticky_group_rooms_by_section(array $rooms): array {
             $sections['emelet_3']['rooms'][] = $room;
         } elseif (preg_match('/^k/i', $key)) {
             $sections['kollegium']['rooms'][] = $room;
-        } elseif (preg_match('/^t\d+$/i', $key)) {
+        } elseif (preg_match('/^t\d+$/i', $key) || $key_lower === 'erő') {
             $sections['tornaterem']['rooms'][] = $room;
         } else {
             $sections['egyeb']['rooms'][] = $room;
