@@ -58,7 +58,7 @@ function sb_get_all($table, $params = [], $key = 'anon') {
 
 // ── A vizsgált függvények kiemelése a valódi forrásból ─────────────
 $forras = file_get_contents(dirname(__DIR__, 2) . '/ticky-backend/utils/orarend_nap_cache.php');
-foreach (['ticky_nap_orai', 'ticky_tanarok_mind', 'ticky_termek_lista', 'ticky_terem_sor'] as $fv) {
+foreach (['ticky_nap_orai', 'ticky_tanarok_mind', 'ticky_termek_lista', 'ticky_terem_sor', 'ticky_tanar_kod_kanonikus'] as $fv) {
     $kezd = strpos($forras, 'function ' . $fv . '(');
     if ($kezd === false) {
         fwrite(STDERR, "Nem található a(z) {$fv}() az orarend_nap_cache.php-ban." . PHP_EOL);
@@ -203,6 +203,26 @@ test('az ürítés után újra lekérdez', function (): void {
 
     assert_same(['orarendek:all', 'orarendek:all'], $GLOBALS['hivasok'],
         'publikálás után friss adatot kell hozni');
+});
+
+test('tanárkód feloldása: a tárolt alak, kis-/nagybetűtől függetlenül (SZiÁ)', function (): void {
+    $tanarok = [['rovid_nev' => 'SZiÁ'], ['rovid_nev' => 'SZI'], ['rovid_nev' => 'ÁSZJ'], ['rovid_nev' => '']];
+
+    assert_same('SZiÁ', ticky_tanar_kod_kanonikus('SZiÁ', $tanarok));
+    assert_same('SZiÁ', ticky_tanar_kod_kanonikus('SZIÁ', $tanarok), 'a nagybetűsített alak is');
+    assert_same('SZiÁ', ticky_tanar_kod_kanonikus(' sziá ', $tanarok));
+    assert_same('SZI', ticky_tanar_kod_kanonikus('szi', $tanarok));
+    assert_same('ÁSZJ', ticky_tanar_kod_kanonikus('ászj', $tanarok));
+    assert_same(null, ticky_tanar_kod_kanonikus('XY', $tanarok), 'ismeretlen kód');
+    assert_same(null, ticky_tanar_kod_kanonikus('', $tanarok), 'üres kód');
+});
+
+test('tanárkód feloldása: a pontos egyezés elsőbbséget kap', function (): void {
+    $tanarok = [['rovid_nev' => 'Ab'], ['rovid_nev' => 'AB']];
+
+    assert_same('AB', ticky_tanar_kod_kanonikus('AB', $tanarok));
+    assert_same('Ab', ticky_tanar_kod_kanonikus('Ab', $tanarok));
+    assert_same('Ab', ticky_tanar_kod_kanonikus('ab', $tanarok), 'különben az első kis-/nagybetűtől független egyezés');
 });
 
 echo PHP_EOL;
