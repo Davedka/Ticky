@@ -14,6 +14,7 @@
 require_once __DIR__ . '/../config/supabase.php';
 require_once __DIR__ . '/osztaly.php';
 require_once __DIR__ . '/valasz_cache.php';
+require_once __DIR__ . '/lyukas_ora.php';
 
 if (is_file(__DIR__ . '/csoport_terkep.php')) {
     require_once __DIR__ . '/csoport_terkep.php';
@@ -575,11 +576,7 @@ function ticky_view_finalize_class_slot(array $slot, array $class_groups): array
     ];
 }
 
-/**
- * Egy osztály egy napja.
- *
- * @return array{osztaly:string,orak:array}|null
- */
+
 function ticky_view_class_day(string $requested_class, int $day): ?array
 {
     $data = ticky_view_class_rows($requested_class);
@@ -602,12 +599,7 @@ function ticky_view_class_day(string $requested_class, int $day): ?array
     ];
 }
 
-/**
- * Egy osztály teljes hete. A napokat a hívó által megadott összevonó
- * függvénnyel futtatjuk át, hogy a többórás blokkok egy sorként jelenjenek meg.
- *
- * @return array{osztaly:string,het:array}|null
- */
+
 function ticky_view_class_week(string $requested_class): ?array
 {
     $data = ticky_view_class_rows($requested_class);
@@ -632,24 +624,11 @@ function ticky_view_class_week(string $requested_class): ?array
     return ['osztaly' => $class, 'het' => $week];
 }
 
-// ─────────────────────────────────────────────────────────────────
-// Tanár nézet
-// ─────────────────────────────────────────────────────────────────
 
-/**
- * Egy tanár egy napja.
- *
- * @return array{tanar:string,tanar_nev:?string,orak:array}|null
- */
-function ticky_view_teacher_day(string $requested_teacher, int $day): ?array
+function ticky_view_teacher_day_lessons(array $rows, int $day): array
 {
-    $data = ticky_view_teacher_rows($requested_teacher);
-    if ($data === null) {
-        return null;
-    }
-
     $slots = [];
-    foreach ($data['sorok'] as $row) {
+    foreach ($rows as $row) {
         if ((int) ($row['het_napja'] ?? 0) !== $day) {
             continue;
         }
@@ -721,9 +700,55 @@ function ticky_view_teacher_day(string $requested_teacher, int $day): ?array
         ];
     }
 
+    return $lessons;
+}
+
+
+function ticky_view_teacher_day(string $requested_teacher, int $day): ?array
+{
+    $data = ticky_view_teacher_rows($requested_teacher);
+    if ($data === null) {
+        return null;
+    }
+
     return [
         'tanar'     => $data['tanar'],
         'tanar_nev' => $data['tanar_nev'],
-        'orak'      => $lessons,
+        'orak'      => ticky_view_teacher_day_lessons($data['sorok'], $day),
+    ];
+}
+
+
+function ticky_view_teacher_week_days(array $rows): array
+{
+    $week = [];
+    for ($day = 1; $day <= 5; $day++) {
+        $day_rows = array_values(array_filter(
+            $rows,
+            static fn(array $row): bool => (int) ($row['het_napja'] ?? 0) === $day
+        ));
+
+        $week[] = [
+            'nap'    => $day,
+            'orak'   => merge_consecutive_orak(ticky_view_teacher_day_lessons($day_rows, $day)),
+            'lyukas' => ticky_tanar_lyukas_orak($day_rows),
+        ];
+    }
+
+    return $week;
+}
+
+
+function ticky_view_teacher_week(string $requested_teacher): ?array
+{
+    $data = ticky_view_teacher_rows($requested_teacher);
+    if ($data === null) {
+        return null;
+    }
+
+    return [
+        'tanar'     => $data['tanar'],
+        'tanar_nev' => $data['tanar_nev'],
+        'het'       => ticky_view_teacher_week_days($data['sorok']),
     ];
 }
