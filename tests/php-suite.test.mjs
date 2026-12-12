@@ -20,7 +20,6 @@ const SUITES = [
   'tests/php/timetable_import.test.php',
   'tests/php/orarend_view.test.php',
   'tests/php/supabase_paging.test.php',
-  'tests/php/mascot.test.php',
   'tests/php/valasz_cache.test.php',
   'tests/php/terem_nev.test.php',
   'tests/php/room_sort.test.php',
@@ -28,7 +27,8 @@ const SUITES = [
   'tests/php/terem_allapot.test.php',
   'tests/php/orarend_nap_cache.test.php',
   'tests/php/support_repo.test.php',
-  'tests/php/mobil_reteg.test.php',
+  'tests/php/lyukas_ora.test.php',
+  'tests/php/helyettesites.test.php',
 ]
 
 const probe = spawnSync('php', ['--version'], { encoding: 'utf8' })
