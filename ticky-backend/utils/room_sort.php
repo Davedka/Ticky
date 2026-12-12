@@ -5,6 +5,52 @@
 //          -> új termek (120-133) -> 1.em -> 2.em -> 3.em -> kollégium
 //          -> tornatermek + erőnléti terem (UTOLSÓ)
 
+// ── Teremtípusok (a termek oldal szűrőjéhez) ──
+// Kódkonfiguráció: ritkán változik, és így migráció sem kell hozzá.
+/** Informatika (gépterem) termek – az iskola döntése szerint. */
+const TICKY_INFORMATIKA_TERMEK = ['1', '14', '209', '210', '211', '301', '303', '308', '310'];
+/** A számozott műhelytermek; a műhely folyosó termei m17–m22 (m + szám). */
+const TICKY_MUHELY_SZAMOZOTT_TERMEK = ['19', '20', '21', '24', '25'];
+
+const TICKY_TEREM_TIPUS_INFORMATIKA = 'informatika';
+const TICKY_TEREM_TIPUS_MUHELY      = 'muhely';
+const TICKY_TEREM_TIPUS_EGYEB       = 'egyeb';
+
+function ticky_room_key(string $room): string {
+    return mb_strtolower(trim($room), 'UTF-8');
+}
+
+/** A műhely folyosó termei (m17, m18, … – kis-/nagybetűtől függetlenül). */
+function ticky_room_is_workshop_corridor(string $room): bool {
+    return preg_match('/^m\d+$/', ticky_room_key($room)) === 1;
+}
+
+function ticky_room_is_workshop(string $room): bool {
+    return ticky_room_is_workshop_corridor($room)
+        || in_array(ticky_room_key($room), TICKY_MUHELY_SZAMOZOTT_TERMEK, true);
+}
+
+/** A terem típusa: 'informatika' | 'muhely' | 'egyeb'. */
+function ticky_room_type(string $room): string {
+    if (in_array(ticky_room_key($room), TICKY_INFORMATIKA_TERMEK, true)) {
+        return TICKY_TEREM_TIPUS_INFORMATIKA;
+    }
+
+    return ticky_room_is_workshop($room) ? TICKY_TEREM_TIPUS_MUHELY : TICKY_TEREM_TIPUS_EGYEB;
+}
+
+/**
+ * A termek listájának minden eleme 'tipus' mezőt kap (a többi mező marad).
+ *
+ * @param array<int,array> $rooms terem_szam mezős sorok
+ */
+function ticky_rooms_with_type(array $rooms): array {
+    return array_map(static function (array $room): array {
+        $room['tipus'] = ticky_room_type((string) ($room['terem_szam'] ?? ''));
+        return $room;
+    }, $rooms);
+}
+
 function ticky_room_sort_order_list(): array {
     return [
         // ── Földszint ──
@@ -101,9 +147,9 @@ function ticky_group_rooms_by_section(array $rooms): array {
             $sections['foldszint']['rooms'][] = $room;
         } elseif ($key_lower === '14') {
             $sections['tanari']['rooms'][] = $room;
-        } elseif (preg_match('/^m\d+$/', $key_lower)) {
+        } elseif (ticky_room_is_workshop_corridor($key)) {
             $sections['muhely_folyoso']['rooms'][] = $room;
-        } elseif (in_array($key_lower, ['19', '20', '21', '24', '25'], true)) {
+        } elseif (ticky_room_is_workshop($key)) {
             $sections['muhely']['rooms'][] = $room;
         } elseif (preg_match('/^1\d{2}$/', $key_lower) && (int) $key_lower >= 120 && (int) $key_lower <= 133) {
             $sections['uj_termek']['rooms'][] = $room;
