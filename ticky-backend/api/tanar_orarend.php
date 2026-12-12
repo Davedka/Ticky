@@ -7,6 +7,8 @@ require_once __DIR__ . '/../utils/helpers.php';
 require_once __DIR__ . '/../utils/szunet.php';
 require_once __DIR__ . '/../utils/tanarok_source.php';
 require_once __DIR__ . '/../utils/orarend_view.php';
+require_once __DIR__ . '/../utils/lyukas_ora.php';
+require_once __DIR__ . '/../utils/orarend_nap_cache.php';
 $aktiv_szunet = ticky_aktiv_szunet_nev();
 
 handle_cors();
@@ -18,10 +20,12 @@ if ($params === false || empty($params['kod'])) {
     json_error('Hiányzó tanár kód', 400);
 }
 
-$kod = strtoupper(urldecode($params['kod']));
+$kod = trim(urldecode((string) $params['kod']));
 if (!preg_match('/^[\p{L}\p{N}._-]{1,32}$/u', $kod)) {
     json_error('Érvénytelen tanár kód', 400);
 }
+// A tárolt alak (pl. SZiÁ); ismeretlen kódnál a korábbi nagybetűs alak.
+$kod = ticky_tanar_kod_kanonikus($kod, ticky_tanarok_mind()) ?? mb_strtoupper($kod, 'UTF-8');
 
 $nap = mai_nap();
 
@@ -54,6 +58,7 @@ if (function_exists('ticky_view_teacher_day')) {
             json_response([
                 'tanar_nev' => $result['tanar_nev'] ?? ($source_teacher_names[$kod] ?? null),
                 'orak'      => merge_consecutive_orak($result['orak']),
+                'lyukas'    => ticky_tanar_lyukas_orak($result['orak']),
             ]);
         }
     } catch (\Throwable $e) {
@@ -71,6 +76,7 @@ if (function_exists('ticky_source_teacher_day_schedule')) {
             json_response([
                 'tanar_nev' => $result['tanar_nev'] ?? ($source_teacher_names[$kod] ?? null),
                 'orak'      => merge_consecutive_orak($result['orak'] ?? []),
+                'lyukas'    => ticky_tanar_lyukas_orak($result['orak'] ?? []),
             ]);
         }
     } catch (\Throwable $e) {
@@ -150,4 +156,4 @@ foreach ($csoportok_map as $o) {
 
 usort($orak, fn($a, $b) => strcmp($a['kezdes'], $b['kezdes']));
 
-json_response(['tanar_nev' => $tanar['nev'] ?? null, 'orak' => $orak]);
+json_response(['tanar_nev' => $tanar['nev'] ?? null, 'orak' => $orak, 'lyukas' => ticky_tanar_lyukas_orak($orak)]);
