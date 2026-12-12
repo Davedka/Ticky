@@ -427,17 +427,68 @@ test('eltérő tantárgyú szomszédos órák nem vonódnak össze', function ()
 
 echo PHP_EOL . 'Tanár nézet' . PHP_EOL;
 
-test('a tanár napi órái aggregálva', function (): void {
-    // A ticky_view_teacher_day adatbázist hív, ezért itt a mögötte lévő
-    // aggregálást a napi nézet szerkezetén keresztül ellenőrizzük.
+test('a tanár napi órái: azonos sávban csoportbontás, más nap kimarad', function (): void {
     $rows = [
+        db_row(1, 3, 'ÁSZJ', '204', '9.c', 'mt'),
         db_row(1, 1, 'ÁSZJ', '204', '9.b', 'mt'),
-        db_row(1, 1, 'ÁSZJ', '204', '9.c', 'mt'),
+        db_row(1, 1, 'ÁSZJ', '205', '9.c', 'mt'),
+        db_row(1, 1, 'ÁSZJ', '205', '9.c', 'mt'),
+        db_row(2, 1, 'ÁSZJ', '204', '9.b', 'mt'),
+    ];
+    $lessons = ticky_view_teacher_day_lessons($rows, 1);
+
+    assert_same(['07:30', '09:15'], array_column($lessons, 'kezdes'), 'időrendben, a keddi óra nélkül');
+    assert_same(
+        ['kezdes', 'vegzes', 'ora_sorszam', 'tantargy', 'is_csoport', 'terem', 'osztaly', 'csoportok'],
+        array_keys($lessons[0]),
+        'a napi válasz alakja változatlan'
+    );
+    assert_same(true, $lessons[0]['is_csoport']);
+    assert_same(2, count($lessons[0]['csoportok']), 'az ismétlődő sor nem duplikál');
+    assert_same('204 / 205', $lessons[0]['terem']);
+    assert_same('9.b/9.c', $lessons[0]['osztaly']);
+    assert_same('mt', $lessons[0]['tantargy']);
+    assert_same(false, $lessons[1]['is_csoport']);
+});
+
+test('a tanár hete: öt nap, összevont blokkok, lyukas órák', function (): void {
+    $rows = [
+        db_row(2, 1, 'KN', '210', '10.c', 'ItaI'),
+        db_row(2, 2, 'KN', '210', '10.c', 'ItaI'),
+        db_row(2, 5, 'KN', '14', '11.a', 'IprI'),
+        db_row(4, 3, 'KN', '210', '9.a', 'ItaI'),
+    ];
+    $week = ticky_view_teacher_week_days($rows);
+
+    assert_same([1, 2, 3, 4, 5], array_column($week, 'nap'));
+    assert_same(['nap', 'orak', 'lyukas'], array_keys($week[0]));
+    assert_same([], $week[0]['orak'], 'hétfőn nincs órája');
+    assert_same([], $week[0]['lyukas']);
+
+    $kedd = $week[1];
+    assert_same(2, count($kedd['orak']), 'a dupla óra egy blokk');
+    assert_same(
+        ['07:30', '09:05', 2],
+        [$kedd['orak'][0]['kezdes'], $kedd['orak'][0]['vegzes'], $kedd['orak'][0]['ora_szam']]
+    );
+    assert_same([3, 4], array_column($kedd['lyukas'], 'ora_sorszam'));
+    assert_same(['09:15', '10:00'], [$kedd['lyukas'][0]['kezdes'], $kedd['lyukas'][0]['vegzes']]);
+
+    assert_same([], $week[3]['lyukas'], 'egyetlen órája van: nincs lyukas');
+});
+
+test('a napi nézet órái és a nyers sorok ugyanazt a lyukas órát adják', function (): void {
+    $rows = [
+        db_row(3, 2, 'KN', '210', '10.c', 'ItaI'),
+        db_row(3, 2, 'KN', '211', '10.c', 'ItaII'),
+        db_row(3, 6, 'KN', '14', '11.a', 'IprI'),
     ];
 
-    // Két osztály, azonos terem és tantárgy egy sávban → összevont óra.
-    $lesson = ticky_view_class_day_lessons($rows, '9.b', 1, [])[0];
-    assert_same('204', $lesson['terem'], 'egy terem marad');
+    assert_same(
+        ticky_tanar_lyukas_orak($rows),
+        ticky_tanar_lyukas_orak(ticky_view_teacher_day_lessons($rows, 3))
+    );
+    assert_same([3, 4, 5], array_column(ticky_tanar_lyukas_orak($rows), 'ora_sorszam'));
 });
 
 echo PHP_EOL;
