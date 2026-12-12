@@ -103,6 +103,8 @@ if ($uri === '/') {
   }
   @media(max-width:340px){.hero-cim .tm{margin-right:0;}}
   @media(min-width:601px){.mobile-menu{display:none!important;}.hamburger{display:none!important;}}
+  /* 601–720px: belépve 8 menülink is elfér egy sorban (vízszintes görgetés nélkül) */
+  @media(min-width:601px) and (max-width:720px){.nav-link{padding:7px 7px;}}
 </style>
 </head>
 <body>
@@ -124,6 +126,7 @@ if ($uri === '/') {
     <a href="/termek"  class="nav-link">Termek</a>
     <a href="/tanar"   class="nav-link">Tanár</a>
     <a href="/osztaly" class="nav-link">Osztály</a>
+    <a href="/helyettesites" class="nav-link">Helyettesítés</a>
     <a href="/qr"      class="nav-link">QR</a>
     <a href="/kijelzo" class="nav-link">Kijelző</a>
     <?php if ($nav_show_admin): ?>
@@ -146,6 +149,7 @@ if ($uri === '/') {
   <a href="/termek">🏫 Termek</a>
   <a href="/tanar">👩‍🏫 Tanár kereső</a>
   <a href="/osztaly">🎓 Osztály nézet</a>
+  <a href="/helyettesites">🔁 Helyettesítés</a>
   <a href="/qr">🖨️ QR Generátor</a>
   <a href="/kijelzo">📺 Kijelző</a>
   <a href="/support">✉️ Support</a>
@@ -214,6 +218,18 @@ if ($uri === '/') {
     </div>
   </div>
 
+  <div class="fade-up" style="margin-top:10px;animation-delay:.3s">
+    <div class="gold-line"></div>
+    <a href="/helyettesites" class="glass card-hover" style="display:flex;justify-content:space-between;padding:18px 22px;border-radius:0 0 14px 14px;align-items:center;">
+      <div>
+        <p style="font-size:10px;text-transform:uppercase;color:rgba(255,255,255,.35);letter-spacing:.1em;">Tanároknak</p>
+        <h2 style="font-family:'Playfair Display',serif;font-size:19px;color:white;">Helyettesítés</h2>
+        <p style="font-size:13px;color:rgba(255,255,255,.45);">Ki lyukas az adott órában? Szakos helyettesítők</p>
+      </div>
+      <span style="font-size:28px;">🔁</span>
+    </a>
+  </div>
+
   <p style="text-align:center;font-size:11px;color:rgba(255,255,255,.18);margin-top:24px;">Ticky v1.0 · Render · Supabase · PHP</p>
 </div>
 
@@ -255,6 +271,7 @@ if ($uri === '/osztaly' || $params !== false) {
 }
 
 if ($uri === '/qr')      { require __DIR__.'/pages/qr.php'; exit; }
+if ($uri === '/helyettesites') { require __DIR__.'/pages/helyettesites.php'; exit; }
 if ($uri === '/kijelzo') { require __DIR__.'/pages/kijelzo.php'; exit; }
 if ($uri === '/support') { require __DIR__.'/pages/support.php'; exit; }
 if ($uri === '/api/support/uzenet') { require __DIR__.'/api/support_uzenet.php'; exit; }
@@ -274,12 +291,19 @@ if ($params !== false) {
 
 if ($uri === '/api/termek')   { require __DIR__.'/api/termek.php'; exit; }
 if ($uri === '/api/tanarok')  { require __DIR__.'/api/tanarok.php'; exit; }
+if ($uri === '/api/helyettesites') { require __DIR__.'/api/helyettesites.php'; exit; }
 if ($uri === '/api/osztalyok') { require __DIR__.'/api/osztalyok.php'; exit; }
 
 $params = match_route('/api/tanar/{kod}/orarend', $uri);
 if ($params !== false) {
     $_GET['kod'] = $params['kod'];
     require __DIR__.'/api/tanar_orarend.php'; exit;
+}
+
+$params = match_route('/api/tanar/{kod}/het', $uri);
+if ($params !== false) {
+    $_GET['kod'] = $params['kod'];
+    require __DIR__.'/api/tanar_het.php'; exit;
 }
 
 $params = match_route('/api/osztaly/{kod}/orarend', $uri);
