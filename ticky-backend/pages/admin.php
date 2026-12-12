@@ -227,14 +227,23 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,[t
             <p class="small mt-2">A secret pathon vagy admin felhasznaloval belepve ugyanaz a tanar-modositas jogosultsag ervenyes.</p>
           </div>
           <div class="tool-row">
+            <button class="btn btn-ghost" id="prefill-szakok" title="Csak az ures szaku tanaroknal, az orarendben tanitott targyakbol">Szakok elotoltese az orarendbol</button>
             <button class="btn btn-ghost" id="export-teachers">CSV export</button>
             <button class="btn btn-ghost" id="reload-teachers">Frissites</button>
           </div>
         </div>
-        <div class="glass rounded-2xl p-5 mb-5 grid md:grid-cols-[160px_1fr_auto] gap-3 items-center">
-          <input id="teacher-code" class="inp mono" placeholder="Kod">
-          <input id="teacher-name" class="inp" placeholder="Teljes nev">
-          <button class="btn btn-gold" id="save-teacher">Mentes</button>
+        <div id="szakok-figyelmeztetes" class="glass rounded-2xl p-4 mb-5 small" style="display:none;border-color:rgba(200,151,42,.45);color:#f0c76b;">
+          A szakok meg nem menthetok: futtasd le a <span class="mono">sql/004_tanar_szakok.sql</span> fajlt a Supabase SQL szerkesztojeben. A nevek mentese addig is mukodik.
+        </div>
+        <div class="glass rounded-2xl p-5 mb-5">
+          <div class="grid md:grid-cols-[120px_1fr_1fr_auto] gap-3 items-center">
+            <input id="teacher-code" class="inp mono" placeholder="Kod">
+            <input id="teacher-name" class="inp" placeholder="Teljes nev">
+            <input id="teacher-szakok" class="inp" placeholder="Szakok vesszovel (pl. mt, dk, any)">
+            <button class="btn btn-gold" id="save-teacher">Mentes</button>
+          </div>
+          <p class="small mt-3">A szakokat erdemes az orarend targykodjaival megadni (mt, dk, any, ...): igy a Helyettesites oldal automatikusan jelzi a szakos helyettesitot.</p>
+          <p id="teacher-targyak" class="small mt-2"></p>
         </div>
         <div class="glass rounded-2xl p-5 mb-5">
           <input id="teacher-search" class="inp" placeholder="Kereses kod vagy nev alapjan">
@@ -380,7 +389,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,[t
 </div>
 
 <script>
-const state={section:'dashboard',users:[],breaks:[],teachers:[],rooms:[],versions:[],draft:null};
+const state={section:'dashboard',users:[],breaks:[],teachers:[],rooms:[],versions:[],draft:null,szakokElerheto:true,targyak:{},betoltottTanar:null};
 const currentUserId=<?= json_encode($current_user['id'] ?? null, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
 const csrfToken=<?= json_encode($csrf_token, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
 
@@ -440,7 +449,7 @@ function downloadCsv(name,header,rows){
   setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
 function exportUsers(){downloadCsv('felhasznalok.csv',['Felhasznalonev','Nev','Szerep','Aktiv','Letrehozva'],state.users.map(u=>[u.felhasznalonev,u.nev||'',u.szerep||'',(u.aktiv??true)?'aktiv':'tiltott',(u.letrehozva||'').replace('T',' ').slice(0,16)]))}
-function exportTeachers(){downloadCsv('tanarok.csv',['Kod','Nev'],state.teachers.map(t=>[t.rovid_nev,t.nev||'']))}
+function exportTeachers(){downloadCsv('tanarok.csv',['Kod','Nev','Szakok'],state.teachers.map(t=>[t.rovid_nev,t.nev||'',szakokText(t.szakok)]))}
 function exportRooms(){downloadCsv('termek.csv',['Terem','Emelet'],state.rooms.map(t=>[t.terem_szam,t.emelet??'']))}
 
 async function readJson(res){try{return await res.json()}catch{return {}}}
@@ -455,7 +464,7 @@ async function adminFetch(url,options={}){
   init.headers=headers;
   const res=await fetch(url,init);
   const data=await readJson(res);
-  if(!res.ok){throw new Error(data.error||data.uzenet||('HTTP '+res.status))}
+  if(!res.ok){const err=new Error(data.error||data.uzenet||('HTTP '+res.status));err.status=res.status;throw err}
   return data;
 }
 
@@ -723,20 +732,98 @@ async function createBreak(){
 }
 async function deleteBreak(id){if(!confirm('Biztosan torlod ezt a szunetet?'))return;try{await adminFetch('/api/admin/szunet/'+encodeURIComponent(id),{method:'DELETE'});toast('Szunet torolve');loadBreaks()}catch(error){toast(error.message,'err')}}
 
+// ── Tanarok es szakok ─────────────────────────────
+// A szakokat a Helyettesites oldal hasznalja. Az "Az orarendben tanitja"
+// adat a /api/helyettesites tanarok mezojebol jon (az aktiv orarend targykodjai).
+function szakokText(list){return (list||[]).join(', ')}
+function teacherByCode(code){return state.teachers.find(t=>t.rovid_nev===code)}
+function targyakFor(code){
+  if(state.targyak[code]) return state.targyak[code];
+  const kulcs=Object.keys(state.targyak).find(k=>k.toLowerCase()===String(code).toLowerCase());
+  return kulcs?state.targyak[kulcs]:[];
+}
 function renderTeachers(){
   const filter=q('teacher-search').value.trim().toLowerCase();
-  const rows=state.teachers.filter(t=>((t.rovid_nev||'')+' '+(t.nev||'')).toLowerCase().includes(filter)).map(t=>`
+  const rows=state.teachers.filter(t=>((t.rovid_nev||'')+' '+(t.nev||'')+' '+szakokText(t.szakok)).toLowerCase().includes(filter)).map(t=>`
     <tr>
       <td class="mono">${esc(t.rovid_nev)}</td>
       <td>${esc(t.nev||'-')}</td>
-      <td><button class="btn btn-ghost" onclick="fillTeacher(${attrLiteral(t.rovid_nev)},${attrLiteral(t.nev||'')})">Szerkesztes</button></td>
+      <td>${esc(szakokText(t.szakok)||'-')}</td>
+      <td class="small">${esc(szakokText(targyakFor(t.rovid_nev))||'-')}</td>
+      <td><button class="btn btn-ghost" onclick="fillTeacher(${attrLiteral(t.rovid_nev)})">Szerkesztes</button></td>
     </tr>`).join('');
-  q('teachers-table').innerHTML=`<thead><tr><th>Kod</th><th>Teljes nev</th><th>Muvelet</th></tr></thead><tbody>${rows||'<tr><td colspan="3">Nincs adat.</td></tr>'}</tbody>`;
+  q('teachers-table').innerHTML=`<thead><tr><th>Kod</th><th>Teljes nev</th><th>Szakok</th><th>Az orarendben tanitja</th><th>Muvelet</th></tr></thead><tbody>${rows||'<tr><td colspan="5">Nincs adat.</td></tr>'}</tbody>`;
 }
-async function loadTeachers(){try{const data=await fetch('/api/tanarok').then(r=>r.json());state.teachers=data.tanarok||[];renderTeachers()}catch(error){toast(error.message,'err')}}
-function fillTeacher(code,name){q('teacher-code').value=code;q('teacher-name').value=name}
+async function loadTeachers(){
+  try{
+    const [lista,helyettesites]=await Promise.all([
+      fetch('/api/tanarok?szakok=1').then(r=>r.json()),
+      // Orarend nelkul (503) is betolt a lista, csak a targyak maradnak uresen.
+      fetch('/api/helyettesites').then(r=>r.ok?r.json():{}).catch(()=>({})),
+    ]);
+    state.teachers=lista.tanarok||[];
+    state.szakokElerheto=lista.szakok_elerheto!==false;
+    state.targyak={};
+    for(const [kod,t] of Object.entries(helyettesites.tanarok||{})) state.targyak[kod]=t.targyak||[];
+    q('szakok-figyelmeztetes').style.display=state.szakokElerheto?'none':'';
+    renderTeachers();
+    renderTeacherHint();
+  }catch(error){toast(error.message,'err')}
+}
+function fillTeacher(code){
+  const t=teacherByCode(code)||{};
+  q('teacher-code').value=code;
+  q('teacher-name').value=t.nev||'';
+  q('teacher-szakok').value=szakokText(t.szakok);
+  state.betoltottTanar=code;
+  renderTeacherHint();
+}
+function renderTeacherHint(){
+  const el=q('teacher-targyak');
+  const code=q('teacher-code').value.trim();
+  const targyak=code?targyakFor(code):[];
+  if(!targyak.length){el.innerHTML='';return}
+  el.innerHTML=`Az orarendben tanitja: <span class="mono">${esc(szakokText(targyak))}</span> <button class="btn btn-ghost" type="button" id="atvesz-targyak" style="padding:4px 10px;margin-left:6px">Atvesz a szakokhoz</button>`;
+  q('atvesz-targyak').addEventListener('click',()=>{
+    const meglevo=q('teacher-szakok').value.split(',').map(x=>x.trim()).filter(Boolean);
+    const kisbetus=new Set(meglevo.map(x=>x.toLowerCase()));
+    q('teacher-szakok').value=[...meglevo,...targyak.filter(x=>!kisbetus.has(x.toLowerCase()))].join(', ');
+  });
+}
 async function saveTeacher(){
-  try{await adminFetch('/api/admin/tanar',{method:'POST',body:{kod:q('teacher-code').value.trim().toUpperCase(),nev:q('teacher-name').value.trim()}});toast('Tanar frissitve');loadTeachers()}catch(error){toast(error.message,'err')}
+  const kod=q('teacher-code').value.trim();
+  const tarolt=state.teachers.find(t=>(t.rovid_nev||'').toLowerCase()===kod.toLowerCase())||{};
+  const betoltve=state.betoltottTanar!==null&&state.betoltottTanar===tarolt.rovid_nev;
+  const nev=q('teacher-name').value.trim(), szakok=q('teacher-szakok').value.trim();
+  const body={kod};
+  // Csak a megvaltozott mezot kuldjuk. Ures mezo csak akkor torol, ha a tarolt
+  // erteket a Szerkesztes gomb betoltotte (kezzel beirt kodnal az ures mezo = nem valtozik).
+  if(nev!==(tarolt.nev||'')&&(nev!==''||betoltve)) body.nev=nev;
+  if(szakok!==szakokText(tarolt.szakok)&&(szakok!==''||betoltve)) body.szakok=szakok;
+  if(!('nev' in body)&&!('szakok' in body)){toast('Nincs valtozas','info');return}
+  try{await adminFetch('/api/admin/tanar',{method:'POST',body});toast('Tanar frissitve');loadTeachers()}catch(error){toast(error.message,'err')}
+}
+async function prefillSzakok(){
+  const jeloltek=state.teachers.filter(t=>!(t.szakok||[]).length&&targyakFor(t.rovid_nev).length);
+  if(!jeloltek.length){toast('Nincs kitoltendo tanar: mindenkinek van mar szakja, vagy nincs orarendi adat.','info');return}
+  if(!confirm(`${jeloltek.length} tanar ures szakjait kitoltjuk az orarendben tanitott targyakbol. A mar beallitott szakokhoz nem nyulunk. Folytatod?`))return;
+  const gomb=q('prefill-szakok');
+  gomb.disabled=true;
+  let kesz=0,hibas=0;
+  try{
+    for(const t of jeloltek){
+      try{await adminFetch('/api/admin/tanar',{method:'POST',body:{kod:t.rovid_nev,szakok:targyakFor(t.rovid_nev)}});kesz++}
+      catch(error){
+        // 409: hianyzik a szakok oszlop – felesleges tovabb probalni, az uzenet megmondja a teendot.
+        if(error.status===409){toast(error.message,'err');return}
+        hibas++;
+      }
+    }
+    toast(`${kesz} tanar szakjai kitoltve`+(hibas?`, ${hibas} sikertelen`:''),hibas?'err':'info');
+  }finally{
+    gomb.disabled=false;
+    loadTeachers();
+  }
 }
 
 function renderRooms(){
@@ -1121,6 +1208,8 @@ q('teacher-search').addEventListener('input',renderTeachers);
 q('save-teacher').addEventListener('click',saveTeacher);
 q('reload-teachers').addEventListener('click',loadTeachers);
 q('export-teachers').addEventListener('click',exportTeachers);
+q('prefill-szakok').addEventListener('click',prefillSzakok);
+q('teacher-code').addEventListener('input',()=>{state.betoltottTanar=null;renderTeacherHint()});
 q('room-search').addEventListener('input',renderRooms);
 q('reload-rooms').addEventListener('click',loadRooms);
 q('autofill-rooms').addEventListener('click',autofillRooms);
