@@ -1,9 +1,5 @@
 <?php
 // api/tanarok.php
-// GET /api/tanarok – összes tanár listája
-// GET /api/tanarok?szakok=1 – a szakokkal együtt (admin, helyettesítés).
-//   A szakok külön, cache-elt lekérdezésből jönnek; ha a sql/004 még nincs
-//   lefuttatva, minden tanárnál üres lista, és szakok_elerheto = false.
 
 require_once __DIR__ . '/../config/supabase.php';
 require_once __DIR__ . '/../utils/helpers.php';
