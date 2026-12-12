@@ -1,27 +1,10 @@
 <?php
 // utils/orarend_nap_cache.php
-//
-// Egy tanítási nap óráinak és a tanárok listájának cache-elt lekérése.
-//
-// Miért közös modul: a /api/termek, a /api/terem/{szam} és a /api/napirend
-// ugyanannak a napnak az óráit kéri, csak más szűréssel. Ha mindegyik ugyanezt
-// a két cache-bejegyzést használja, akkor az EGÉSZ iskolára naponta két
-// Supabase lekérdezés jut, akárhány felhasználó nézi.
-//
-// A select szándékosan bőséges (minden mező, amit bármelyik hívó igényel),
-// hogy tényleg egyetlen bejegyzés szolgálja ki mindet.
+
 
 require_once __DIR__ . '/../config/supabase.php';
 require_once __DIR__ . '/valasz_cache.php';
 
-/**
- * Egy tanítási nap ÖSSZES aktív órája.
- *
- * sb_get_all, mert egy nap sorszáma megközelítheti a PostgREST 1000-es
- * korlátját, és a csendben levágott sorokból üres termek lennének.
- *
- * @param int $nap 1-5 (hétfő-péntek)
- */
 function ticky_nap_orai(int $nap): array
 {
     if ($nap < 1 || $nap > 5) {
@@ -40,12 +23,7 @@ function ticky_nap_orai(int $nap): array
     );
 }
 
-/**
- * A tanárok teljes listája (66 sor), azonosítóval és névvel.
- *
- * Kérésenkénti in.(...) szűrés helyett egyben kérjük le: kicsi, ritkán
- * változik, és így egyetlen cache-bejegyzés szolgál ki minden végpontot.
- */
+
 function ticky_tanarok_mind(): array
 {
     return ticky_cache_lekerdez(
@@ -55,15 +33,7 @@ function ticky_tanarok_mind(): array
     );
 }
 
-/**
- * A kért tanárkód az adatbázisban tárolt alakjában ('sziá' → 'SZiÁ').
- *
- * A nagybetűsítés nem elég: van vegyes írású kód (SZiÁ), amelyet a
- * nagybetűs alak ('SZIÁ') nem talál meg. Pontos egyezés az első, utána
- * kis-/nagybetűtől független. Ismeretlen kódnál null.
- *
- * @param array<int,array> $tanarok rovid_nev mezős sorok (ticky_tanarok_mind())
- */
+
 function ticky_tanar_kod_kanonikus(string $kod, array $tanarok): ?string
 {
     $kod = trim($kod);
