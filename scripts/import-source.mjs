@@ -14,6 +14,26 @@ import {
 export const NAP = { 'Hétfő': 1, 'Kedd': 2, 'Szerda': 3, 'Csütörtök': 4, 'Péntek': 5 }
 export const ORA = { '07:30': 1, '08:20': 2, '09:15': 3, '10:15': 4, '11:10': 5, '12:05': 6, '12:50': 7, '12:55': 7, '13:40': 8 }
 
+// Ékezet-érzéketlen nap-leképezés: a 'Hétfő' ÉS a 'Hétfo' (sima o) is működik.
+// Korábban a 'Hétfo' írásmódú bejegyzések kimaradtak az importból (üres hétfő),
+// ezért volt eltérés a beszúrt sorok számában (1059 vs 2497).
+const NAP_FOLDED = { hetfo: 1, kedd: 2, szerda: 3, csutortok: 4, pentek: 5 }
+
+export function foldDayName(value) {
+  return String(value ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/á/g, 'a')
+    .replace(/é/g, 'e')
+    .replace(/í/g, 'i')
+    .replace(/[óöő]/g, 'o')
+    .replace(/[úüű]/g, 'u')
+}
+
+export function dayToIndex(value) {
+  return NAP[value] ?? NAP_FOLDED[foldDayName(value)] ?? null
+}
+
 export function loadEnvFile(file) {
   if (!existsSync(file)) return {}
 
@@ -84,7 +104,7 @@ export function buildExpectedLessons(entries) {
   const expected = []
 
   for (const entry of entries) {
-    const day = NAP[entry.day]
+    const day = dayToIndex(entry.day)
     if (!day) continue
 
     const rooms = splitCompoundValue(entry.room).map(normalizeToken).filter(isRoomToken)
