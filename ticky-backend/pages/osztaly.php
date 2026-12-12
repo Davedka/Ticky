@@ -181,7 +181,7 @@ $selected_kod = $route_match ? urldecode($route_match['kod']) : null;
 </div>
 
 <!-- TELJES SZÉLESSÉGŰ HETI NÉZET -->
-<div id="het-panel" class="w-full" style="display:none;max-width:1500px;margin:18px auto 0;">
+<div id="het-panel" class="w-full sidebar-hely" style="display:none;max-width:1500px;margin:18px auto 0;">
   <div class="het-panel-head">
     <div>
       <p class="text-xs font-semibold tracking-widest uppercase" style="color:rgba(255,255,255,.3);">Heti órarend</p>
