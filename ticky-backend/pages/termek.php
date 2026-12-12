@@ -43,6 +43,12 @@
   .filter-btn.active { background:rgba(255,255,255,.12); color:white; border-color:rgba(255,255,255,.25); }
   .filter-btn.active-szabad { background:rgba(26,138,74,.2); color:var(--green); border-color:rgba(26,138,74,.4); }
   .filter-btn.active-foglalt { background:rgba(200,16,46,.2); color:var(--red); border-color:rgba(200,16,46,.4); }
+  .filter-btn.active-tipus { background:rgba(200,151,42,.16); color:var(--gold-l); border-color:rgba(200,151,42,.4); }
+  .tipus-sor { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  .tipus-sor .cim { font-size:11px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:var(--faint); margin-right:2px; }
+  .tipus-tag { display:inline-flex; align-items:center; gap:4px; margin-top:6px; padding:1px 7px; border-radius:6px; font-size:10px; font-weight:700; letter-spacing:.04em; white-space:nowrap; }
+  .tipus-tag.informatika { background:rgba(96,165,250,.14); border:1px solid rgba(96,165,250,.35); color:#93c5fd; }
+  .tipus-tag.muhely { background:rgba(200,151,42,.14); border:1px solid rgba(200,151,42,.35); color:var(--gold-l); }
   input[type=search] { background:rgba(255,255,255,.06); border:1.5px solid rgba(255,255,255,.10); color:white; border-radius:10px; padding:8px 16px 8px 36px; font-size:13px; width:100%; transition:border-color .2s; font-family:'DM Sans',sans-serif; }
   input[type=search]::placeholder { color:rgba(255,255,255,.3); }
   input[type=search]:focus { outline:none; border-color:rgba(200,151,42,.4); }
@@ -97,6 +103,16 @@
       <input type="search" id="search-input" placeholder="Terem…" oninput="filterRooms()">
     </div>
   </div>
+  <div class="tipus-sor" role="group" aria-label="Teremtípus">
+    <span class="cim">Típus</span>
+    <button class="filter-btn active-tipus" id="tipus-mind" onclick="setTipus('mind')" aria-pressed="true">Mind</button>
+    <button class="filter-btn" id="tipus-informatika" onclick="setTipus('informatika')" aria-pressed="false">
+      💻 Infós termek <span id="cnt-informatika" class="ct">–</span>
+    </button>
+    <button class="filter-btn" id="tipus-muhely" onclick="setTipus('muhely')" aria-pressed="false">
+      🔧 Műhelyek <span id="cnt-muhely" class="ct">–</span>
+    </button>
+  </div>
 </div>
 
 <!-- Grid -->
@@ -123,6 +139,12 @@
 
 <script>
 let allRooms=[], curFilter='mind', curSearch=''
+// Teremtípus-szűrő (a szerver adja: informatika | muhely | egyeb); ?tipus= a könyvjelzőhöz.
+const TIPUSOK=['mind','informatika','muhely']
+const TIPUS_CIMKE={informatika:'Infó', muhely:'Műhely'}
+let curTipus=(()=>{ const t=new URLSearchParams(location.search).get('tipus'); return TIPUSOK.includes(t)?t:'mind' })()
+function escHtml(s){ return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;') }
+function tipusSzerint(rooms){ return curTipus==='mind' ? rooms : rooms.filter(r=>r.tipus===curTipus) }
 
 const IC_CHECK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:34px;height:34px;margin:0 auto 8px;display:block;"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg>'
 const IC_ALERT='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:36px;height:36px;margin:0 auto 12px;display:block;"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4M12 17h.01"/></svg>'
@@ -147,11 +169,28 @@ async function fetchRooms() {
 }
 
 function updateCounts() {
-  const sz=allRooms.filter(r=>r.allapot==='szabad').length
-  const fo=allRooms.filter(r=>r.allapot==='foglalt').length
-  document.getElementById('cnt-mind').textContent=allRooms.length
+  const rooms=tipusSzerint(allRooms)
+  const sz=rooms.filter(r=>r.allapot==='szabad').length
+  const fo=rooms.filter(r=>r.allapot==='foglalt').length
+  document.getElementById('cnt-mind').textContent=rooms.length
   document.getElementById('cnt-szabad').textContent=sz
   document.getElementById('cnt-foglalt').textContent=fo
+  document.getElementById('cnt-informatika').textContent=allRooms.filter(r=>r.tipus==='informatika').length
+  document.getElementById('cnt-muhely').textContent=allRooms.filter(r=>r.tipus==='muhely').length
+}
+
+function setTipus(t) {
+  if(!TIPUSOK.includes(t)) return
+  curTipus=t
+  TIPUSOK.forEach(k=>{
+    const b=document.getElementById('tipus-'+k)
+    b.className='filter-btn'+(k===t?' active-tipus':'')
+    b.setAttribute('aria-pressed', k===t?'true':'false')
+  })
+  const url=new URL(location.href)
+  if(t==='mind') url.searchParams.delete('tipus'); else url.searchParams.set('tipus', t)
+  history.replaceState(null,'',url.pathname+url.search)
+  updateCounts(); renderGrid()
 }
 
 function setFilter(f) {
@@ -173,7 +212,7 @@ function calcPct(k,v){const n=new Date();const[kh,km]=k.split(':').map(Number);c
 function renderGrid() {
   const grid=document.getElementById('rooms-grid'), empty=document.getElementById('empty-state')
   document.getElementById('skeleton-grid').classList.add('hidden')
-  let rooms=allRooms
+  let rooms=tipusSzerint(allRooms)
   if(curFilter!=='mind') rooms=rooms.filter(r=>r.allapot===curFilter)
   if(curSearch) rooms=rooms.filter(r=>r.terem_szam.toLowerCase().includes(curSearch))
   if(!rooms.length){grid.classList.add('hidden');empty.classList.remove('hidden');return}
@@ -185,17 +224,19 @@ function renderGrid() {
       body=`<p class="text-xs mt-2" style="color:rgba(255,255,255,.3);">Nincs óra</p>`
     } else {
       const a=r.aktualis, pct=calcPct(a.kezdes,a.vegzes)
-      body=`<p class="text-xs font-medium mt-2 truncate" style="color:rgba(255,255,255,.7);">${a.tanar} · ${a.osztaly}</p><p class="text-xs truncate mono" style="color:rgba(255,255,255,.35);">${a.tantargy} · ${a.kezdes}–${a.vegzes}</p><div class="mt-2 h-1 rounded-full overflow-hidden" style="background:rgba(255,255,255,.1);"><div class="h-full rounded-full" style="width:${pct}%;background:linear-gradient(90deg,#e8334a,#ff6b82);"></div></div>`
+      body=`<p class="text-xs font-medium mt-2 truncate" style="color:rgba(255,255,255,.7);">${escHtml(a.tanar)} · ${escHtml(a.osztaly)}</p><p class="text-xs truncate mono" style="color:rgba(255,255,255,.35);">${escHtml(a.tantargy)} · ${escHtml(a.kezdes)}–${escHtml(a.vegzes)}</p><div class="mt-2 h-1 rounded-full overflow-hidden" style="background:rgba(255,255,255,.1);"><div class="h-full rounded-full" style="width:${pct}%;background:linear-gradient(90deg,#e8334a,#ff6b82);"></div></div>`
     }
     const pillBg=sz?'rgba(26,138,74,.2)':'rgba(200,16,46,.2)'
     const pillColor=sz?'#4ade80':'#ff6b82'
     const dotBg=sz?'#4ade80':'#ff6b82'
     const pillTxt=sz?'SZABAD':'FOGLALT'
-    return `<div class="room-card glass card-in rounded-2xl p-4" style="animation-delay:${i*25}ms;" onclick="openModal('${r.terem_szam}')" tabindex="0">
+    const tag=TIPUS_CIMKE[r.tipus] ? `<span class="tipus-tag ${r.tipus}">${TIPUS_CIMKE[r.tipus]}</span>` : ''
+    return `<div class="room-card glass card-in rounded-2xl p-4" style="animation-delay:${i*25}ms;" data-terem="${escHtml(r.terem_szam)}" onclick="openModal(this.dataset.terem)" tabindex="0">
       <div class="flex items-start justify-between gap-1">
         <div>
           <p class="text-xs font-semibold tracking-widest uppercase" style="color:rgba(255,255,255,.3);">Terem</p>
-          <h2 style="font-family:'Playfair Display',serif;font-size:26px;font-weight:700;color:white;line-height:1.1;">${r.terem_szam}</h2>
+          <h2 style="font-family:'Playfair Display',serif;font-size:26px;font-weight:700;color:white;line-height:1.1;">${escHtml(r.terem_szam)}</h2>
+          ${tag}
         </div>
         <div class="flex items-center gap-1 px-2 py-1 rounded-full flex-shrink-0" style="background:${pillBg};border:1px solid ${pillColor}33;font-size:9px;font-weight:700;color:${pillColor};letter-spacing:.05em;">
           <span class="w-1.5 h-1.5 rounded-full pulse flex-shrink-0" style="background:${dotBg};display:inline-block;"></span>
@@ -210,9 +251,9 @@ function renderGrid() {
 async function openModal(szam) {
   const overlay=document.getElementById('modal-overlay'), content=document.getElementById('modal-content')
   overlay.classList.remove('hidden')
-  content.innerHTML=`<div class="px-6 py-6"><div class="flex justify-between items-center mb-4"><div><p class="text-xs font-semibold tracking-widest uppercase" style="color:rgba(255,255,255,.3);">Terem</p><h2 style="font-family:'Playfair Display',serif;font-size:40px;font-weight:700;color:white;line-height:1;">${szam}</h2></div><button onclick="closeModal()" style="background:rgba(255,255,255,.08);border:none;color:rgba(255,255,255,.5);width:32px;height:32px;border-radius:8px;cursor:pointer;display:flex;align-items:center;justify-content:center;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div><div class="flex flex-col gap-2"><div class="skeleton h-5 w-2/5"></div><div class="skeleton h-7 w-4/5"></div><div class="skeleton h-4 w-1/2"></div></div></div>`
+  content.innerHTML=`<div class="px-6 py-6"><div class="flex justify-between items-center mb-4"><div><p class="text-xs font-semibold tracking-widest uppercase" style="color:rgba(255,255,255,.3);">Terem</p><h2 style="font-family:'Playfair Display',serif;font-size:40px;font-weight:700;color:white;line-height:1;">${escHtml(szam)}</h2></div><button onclick="closeModal()" style="background:rgba(255,255,255,.08);border:none;color:rgba(255,255,255,.5);width:32px;height:32px;border-radius:8px;cursor:pointer;display:flex;align-items:center;justify-content:center;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div><div class="flex flex-col gap-2"><div class="skeleton h-5 w-2/5"></div><div class="skeleton h-7 w-4/5"></div><div class="skeleton h-4 w-1/2"></div></div></div>`
   try {
-    const data=await fetch(`/api/terem/${szam}`).then(r=>r.json())
+    const data=await fetch(`/api/terem/${encodeURIComponent(szam)}`).then(r=>r.json())
     renderModal(data)
   } catch(e) {
     content.innerHTML=`<div class="px-6 py-8 text-center"><p style="color:rgba(255,255,255,.4);">Hiba a betöltésnél</p></div>`
@@ -250,6 +291,7 @@ function refresh() {
   fetchRooms().finally(()=>setTimeout(()=>icon.classList.remove('spinning'),600))
 }
 
+if(curTipus!=='mind') setTipus(curTipus)
 fetchRooms()
 setInterval(fetchRooms, 60_000)
 </script>
