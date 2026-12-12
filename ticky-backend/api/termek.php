@@ -43,7 +43,7 @@ if (empty($termek_raw)) {
                     ], $rooms);
 
                     // ── Fizikai bejárási sorrend a fallback ágban is ──
-                    $fallback = ticky_sort_rooms($fallback);
+                    $fallback = ticky_rooms_with_type(ticky_sort_rooms($fallback));
 
                     json_response([
                         'termek' => $fallback,
@@ -112,7 +112,7 @@ if ($allapot_kell && $nap > 0 && $aktiv_szunet === null) {
     unset($terem);
 }
 
-$termek = ticky_sort_rooms($termek);
+$termek = ticky_rooms_with_type(ticky_sort_rooms($termek));
 
 json_response([
     'termek' => $termek,
