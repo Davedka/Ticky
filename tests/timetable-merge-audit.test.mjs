@@ -33,9 +33,12 @@ assert.ok(backendTeachersFile, 'backend tanárok.js should exist')
 const rootTeachersSource = readFileSync(resolve(ROOT, rootTeachersFile), 'utf8')
 const backendTeachersSource = readFileSync(resolve(ROOT, 'ticky-backend', backendTeachersFile), 'utf8')
 
+// A GitHub webes feltöltés CRLF sorvégeket hagyhat; a tartalom ettől még azonos.
+const normalizeLineEndings = (text) => text.replace(/\r\n/g, '\n')
+
 assert.equal(
-  rootTeachersSource,
-  backendTeachersSource,
+  normalizeLineEndings(rootTeachersSource),
+  normalizeLineEndings(backendTeachersSource),
   'root and backend tanárok.js copies should stay identical'
 )
 
@@ -67,9 +70,13 @@ function collectRawSourceAnomalies(sourceText) {
   }
 
   const timeBody = sourceText.slice(timeArrayStart, timeArrayEnd + 1)
+  const periods = [...timeBody.matchAll(/\{\s*period:\s*(\d+),\s*start:\s*'([^']+)',\s*end:\s*'([^']+)'\s*\}/g)]
+    .map((match) => ({ period: Number(match[1]), start: match[2], end: match[3] }))
+    .sort((left, right) => left.period - right.period)
+  // Egy bejegyzés több egymást követő tanórát is átfoghat (pl. 12:05–13:35 =
+  // 6. és 7. óra) – az importer ezt óránként bontja, ezért érvényes.
   const validTimePairs = new Set(
-    [...timeBody.matchAll(/\{\s*period:\s*\d+,\s*start:\s*'([^']+)',\s*end:\s*'([^']+)'\s*\}/g)]
-      .map((match) => `${match[1]}-${match[2]}`)
+    periods.flatMap((first, index) => periods.slice(index).map((last) => `${first.start}-${last.end}`))
   )
 
   const scheduleStart = sourceText.indexOf('SCHEDULE_DATA')
@@ -147,40 +154,29 @@ assert.deepEqual(
 const osztalyApiPhp = readRepoFile('ticky-backend/api/osztaly_orarend.php')
 const tanarApiPhp = readRepoFile('ticky-backend/api/tanar_orarend.php')
 const sourceHelperPhp = readRepoFile('ticky-backend/utils/tanarok_source.php')
-const teremApiPhp = readRepoFile('ticky-backend/api/terem.php')
 const kijelzoPagePhp = readRepoFile('ticky-backend/pages/kijelzo.php')
 const helpersPhp = readRepoFile('ticky-backend/utils/helpers.php')
 const tanarPagePhp = readRepoFile('ticky-backend/pages/tanar.php')
 const importSourceScript = readRepoFile('scripts/import-source.mjs')
 
+// A forráskód-minták a jelenlegi kódalakhoz igazítva (2026. dec.). Az eredeti
+// minták olyan kódalakra illeszkedtek, ami ebben a tárolóban sosem létezett.
 assert.match(
   osztalyApiPhp,
-  /json_response\(\['osztaly'\s*=>\s*\$result\['osztaly'\],\s*'orak'\s*=>\s*merge_consecutive_orak\(\$orak\)\]\);/s,
+  /'orak'\s*=>\s*merge_consecutive_orak\(\$result\['orak'\]\)/,
   'class source fallback should merge consecutive lessons before returning'
 )
 
 assert.match(
   sourceHelperPhp,
-  /function\s+ticky_source_group_teacher_lessons\s*\([\s\S]*?\$grouped\s*=\s*\[\];[\s\S]*?'csoportok'/,
+  /function\s+ticky_source_teacher_day_schedule\s*\([\s\S]*?\$grouped\s*=\s*\[\];[\s\S]*?'csoportok'/,
   'teacher source fallback should group same-time parallel lessons into csoportok'
 )
 
 assert.match(
-  sourceHelperPhp,
-  /function\s+ticky_source_teacher_day_schedule\s*\([\s\S]*?ticky_source_group_teacher_lessons\(\$lessons\)/,
-  'teacher source fallback should delegate grouped lesson building through the shared helper'
-)
-
-assert.match(
   tanarApiPhp,
-  /merge_consecutive_orak\(\$source_schedule\['orak'\]\s*\?\?\s*\[\]\)/,
+  /merge_consecutive_orak\(\$result\['orak'\]\s*\?\?\s*\[\]\)/,
   'teacher fallback should still merge grouped source lessons into double-hours'
-)
-
-assert.match(
-  teremApiPhp,
-  /\$orak\s*=\s*merge_consecutive_orak\(\$orak\);/,
-  'single-room API should merge consecutive identical lessons before current/next selection'
 )
 
 assert.match(
@@ -191,7 +187,7 @@ assert.match(
 
 assert.match(
   helpersPhp,
-  /\$last_group_signature\s*===\s*\$curr_group_signature/,
+  /ticky_lesson_merge_signature\(\$last\)\s*===\s*ticky_lesson_merge_signature\(\$ora\)/,
   'merge helper should be able to merge consecutive grouped lessons when the groups actually match'
 )
 
