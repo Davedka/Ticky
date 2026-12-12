@@ -56,6 +56,37 @@ function ticky_tanarok_mind(): array
 }
 
 /**
+ * A kért tanárkód az adatbázisban tárolt alakjában ('sziá' → 'SZiÁ').
+ *
+ * A nagybetűsítés nem elég: van vegyes írású kód (SZiÁ), amelyet a
+ * nagybetűs alak ('SZIÁ') nem talál meg. Pontos egyezés az első, utána
+ * kis-/nagybetűtől független. Ismeretlen kódnál null.
+ *
+ * @param array<int,array> $tanarok rovid_nev mezős sorok (ticky_tanarok_mind())
+ */
+function ticky_tanar_kod_kanonikus(string $kod, array $tanarok): ?string
+{
+    $kod = trim($kod);
+    if ($kod === '') {
+        return null;
+    }
+
+    $kisbetus = mb_strtolower($kod, 'UTF-8');
+    $talalat  = null;
+    foreach ($tanarok as $tanar) {
+        $rovid = trim((string) ($tanar['rovid_nev'] ?? ''));
+        if ($rovid === $kod) {
+            return $rovid;
+        }
+        if ($talalat === null && $rovid !== '' && mb_strtolower($rovid, 'UTF-8') === $kisbetus) {
+            $talalat = $rovid;
+        }
+    }
+
+    return $talalat;
+}
+
+/**
  * A termek tábla teljes listája (52 sor), cache-elve.
  */
 function ticky_termek_lista(): array
