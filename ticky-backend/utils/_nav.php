@@ -7,6 +7,7 @@ function ticky_nav(string $aktiv = '', string $cim = '') {
         ['href'=>'/termek',  'label'=>'Termek',  'key'=>'termek'],
         ['href'=>'/tanar',   'label'=>'Tanár',   'key'=>'tanar'],
         ['href'=>'/osztaly', 'label'=>'Osztály', 'key'=>'osztaly'],
+        ['href'=>'/helyettesites', 'label'=>'Helyettesítés', 'key'=>'helyettesites'],
         ['href'=>'/qr',      'label'=>'QR',      'key'=>'qr'],
         ['href'=>'/kijelzo', 'label'=>'Kijelző', 'key'=>'kijelzo'],
     ];
@@ -73,6 +74,16 @@ function ticky_nav(string $aktiv = '', string $cim = '') {
 @media(min-width:641px){
   .tn-mobile{display:none!important;}
   .tn-hamburger{display:none!important;}
+}
+/* A teljes szélességű tartalom (pl. heti rács) ne csússzon a bal oldalsáv alá.
+   1620px fölött a középre igazított 1500px-es panel mellett már van hely. */
+@media(min-width:641px) and (max-width:1620px){
+  .sidebar-hely{padding-left:56px;}
+}
+/* Szűk asztali szélességen a menülinkek még elférnek, az oldalcím már nem
+   (csak egy levágott szelete látszana): az aktív menüpont úgyis jelzi az oldalt. */
+@media(min-width:641px) and (max-width:720px){
+  .tn-sep,.tn-cim{display:none;}
 }
 </style>
 
