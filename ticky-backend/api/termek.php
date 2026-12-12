@@ -1,12 +1,5 @@
 <?php
 // api/termek.php
-//
-// A legforróbb végpont: a kijelző 30 másodpercenként, a termek oldal
-// percenként kéri. Ezért minden adatbázis-lekérdezés cache-elve van.
-//
-// A cache NYERS sorokat tárol, nem kész választ: a nap, az idő és az aktív
-// szünet minden kérésnél frissen számolódik, így a cache nem mutathat
-// elavult órát. A cache-t a publikálás üríti (ticky_cache_urit()).
 
 require_once __DIR__ . '/../config/supabase.php';
 require_once __DIR__ . '/../utils/helpers.php';
