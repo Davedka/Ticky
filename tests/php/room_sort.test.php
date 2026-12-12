@@ -88,5 +88,42 @@ test('emelet szerinti csoportosításban az új termek külön csoportban, a mű
     assert_same(['T1', 'ERŐ'], $sections['tornaterem']['rooms']);
 });
 
+test('teremtípus: mind a 9 infós terem informatika', static function (): void {
+    foreach (['1', '14', '209', '210', '211', '301', '303', '308', '310'] as $terem) {
+        assert_same('informatika', ticky_room_type($terem), $terem);
+    }
+});
+
+test('teremtípus: a műhely folyosó (m17–m22) és a 19–25 műhely, kis-/nagybetűtől és szóköztől függetlenül', static function (): void {
+    foreach (['m17', 'M17', 'm22', '19', '20', '21', '24', '25', ' 25 '] as $terem) {
+        assert_same('muhely', ticky_room_type($terem), $terem);
+    }
+});
+
+test('teremtípus: minden más egyéb (tantermek, tornatermek, kollégium, ismeretlen)', static function (): void {
+    foreach (['101', '102', '120', '22', 'T1', 'ERŐ', 'K101', 'Kt', '', 'm', 'mx1', '2100'] as $terem) {
+        assert_same('egyeb', ticky_room_type($terem), $terem);
+    }
+});
+
+test('a csoportosítás ugyanazt a műhely-szabályt használja (M17 is a műhely folyosón)', static function (): void {
+    $sections = ticky_group_rooms_by_section(['M17', 'm22', '19', '25', '210']);
+    assert_same(['M17', 'm22'], $sections['muhely_folyoso']['rooms']);
+    assert_same(['19', '25'], $sections['muhely']['rooms']);
+    assert_same(['210'], $sections['emelet_2']['rooms']);
+});
+
+test('a termek listája típust kap, a többi mező változatlan marad', static function (): void {
+    $rows = ticky_rooms_with_type([
+        ['terem_szam' => '210', 'allapot' => 'szabad'],
+        ['terem_szam' => 'm17', 'allapot' => 'foglalt'],
+        ['terem_szam' => '101', 'emelet' => 1],
+        ['emelet' => null],
+    ]);
+    assert_same(['informatika', 'muhely', 'egyeb', 'egyeb'], array_column($rows, 'tipus'));
+    assert_same(['terem_szam' => '210', 'allapot' => 'szabad', 'tipus' => 'informatika'], $rows[0]);
+    assert_same(1, $rows[2]['emelet']);
+});
+
 echo PHP_EOL . $tests_run . ' teszt, ' . count($failures) . ' hiba' . PHP_EOL;
 exit($failures === [] ? 0 : 1);
